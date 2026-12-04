@@ -1,4 +1,5 @@
-import { Phone, Plus } from 'lucide-react';
+import clsx from 'clsx';
+import { KeyRound, Phone, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { api } from '../../api';
@@ -7,21 +8,31 @@ import { errMsg, telHref, timeAgo } from '../../lib/format';
 import { fieldErrors, riderSchema, toE164 } from '../../lib/validation';
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, PageLoader, Toggle } from '../../components/ui';
 import { PageHeader } from './PageHeader';
+import { RiderEarnings } from './RiderEarnings';
+import { TempPasswordModal } from '../../components/TempPasswordModal';
+import type { Profile } from '../../types/db';
 
 export default function RidersPage() {
   const { data, loading, error, reload } = useAsync(() => api.listRiders(), []);
   const [adding, setAdding] = useState(false);
+  const [tab, setTab] = useState<'riders' | 'earnings'>(() => (location.hash.includes('tab=earnings') ? 'earnings' : 'riders'));
+  const [resetFor, setResetFor] = useState<Profile | null>(null);
   useEffect(() => { document.title = 'Riders · VV Admin'; }, []);
   useEffect(() => api.subscribeAllOrders(() => void reload()), [reload]);
   useInterval(() => void reload(), 30000);
 
-  if (loading) return <PageLoader />;
-  if (error) return <ErrorState message={error} onRetry={reload} />;
   const online = data?.filter((r) => r.status?.is_online && r.profile.is_active).length ?? 0;
   return (
-    <div className="max-w-4xl">
-      <PageHeader title="Delivery partners" subtitle={`${online} online now`} actions={<Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add rider</Button>} />
-      {!data?.length ? <Card><EmptyState title="No riders yet" body="Create logins for your delivery team. They sign in at /delivery." action={<Button onClick={() => setAdding(true)}>Add rider</Button>} /></Card> : (
+    <div className="max-w-5xl">
+      <PageHeader title="Delivery partners" subtitle={tab === 'riders' ? `${online} online now` : 'Rider-wise earnings per day (IST)'}
+        actions={tab === 'riders' ? <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add rider</Button> : undefined} />
+      <div className="mb-4 inline-flex rounded-xl bg-gray-100 p-1" role="tablist">
+        {([['riders', 'Riders'], ['earnings', 'Rider earnings']] as const).map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+            className={clsx('rounded-lg px-4 py-1.5 text-sm font-semibold', tab === k ? 'bg-white shadow' : 'text-gray-600')}>{l}</button>
+        ))}
+      </div>
+      {tab === 'earnings' ? <RiderEarnings /> : loading ? <PageLoader /> : error ? <ErrorState message={error} onRetry={reload} /> : !data?.length ? <Card><EmptyState title="No riders yet" body="Create logins for your delivery team. They sign in at /delivery." action={<Button onClick={() => setAdding(true)}>Add rider</Button>} /></Card> : (
         <Card className="divide-y">
           {data.map((r) => (
             <div key={r.profile.id} className="flex flex-wrap items-center gap-3 p-4">
@@ -30,8 +41,9 @@ export default function RidersPage() {
                 <p className="font-semibold">{r.profile.full_name} {!r.profile.is_active && <Badge className="bg-red-100 text-red-700">deactivated</Badge>}</p>
                 <p className="text-xs text-gray-500">{r.status?.is_online ? 'Online' : 'Offline'}{r.status && ` · seen ${timeAgo(r.status.last_seen_at)}`} · {r.profile.email}</p>
               </div>
-              <div className="text-center text-xs"><p className="text-lg font-bold">{r.activeOrders}</p>active</div>
-              <div className="text-center text-xs"><p className="text-lg font-bold">{r.deliveredToday}</p>today</div>
+              <div className="text-center text-xs"><p className="text-lg font-bold">{r.active_orders}</p>active</div>
+              <div className="text-center text-xs"><p className="text-lg font-bold">{r.delivered_today}</p>today</div>
+              <button onClick={() => setResetFor(r.profile)} className="rounded-lg p-2 text-gray-600 hover:bg-gray-100" aria-label={`Reset password for ${r.profile.full_name}`} title="Set a temporary password"><KeyRound className="h-4 w-4" /></button>
               {r.profile.phone && <a href={telHref(r.profile.phone)} className="rounded-lg p-2 text-brand-700 hover:bg-brand-50" aria-label={`Call ${r.profile.full_name}`}><Phone className="h-4 w-4" /></a>}
               <label className="flex items-center gap-2 text-xs font-semibold text-gray-600">Active
                 <Toggle size="sm" checked={r.profile.is_active} label={`${r.profile.full_name} active`}
@@ -41,6 +53,7 @@ export default function RidersPage() {
           ))}
         </Card>
       )}
+      {resetFor && <TempPasswordModal user={resetFor} onClose={() => setResetFor(null)} />}
       {adding && <AddRider onClose={() => setAdding(false)} onDone={() => { setAdding(false); void reload(); }} />}
     </div>
   );

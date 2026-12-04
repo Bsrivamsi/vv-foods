@@ -28,15 +28,18 @@ export default function ReportsPage() {
   const { data, loading, error, reload } = useAsync(async () => {
     const since = startOf(range).toISOString();
     const orders = (await api.listOrders({ since, limit: 5000 })).filter((o) => o.status !== 'payment_pending');
-    const items = await api.listOrderItems(orders.filter((o) => o.status === 'delivered').map((o) => o.id));
+    const items = await api.listOrderItems(orders.filter((o) => o.status === 'delivered' && o.order_type !== 'takeaway').map((o) => o.id));
     return { orders, items };
   }, [range]);
   useEffect(() => { document.title = 'Reports · VV Admin'; }, []);
 
   const stats = useMemo(() => {
     if (!data) return null;
-    const delivered = data.orders.filter((o) => o.status === 'delivered');
-    const cancelled = data.orders.filter((o) => o.status === 'cancelled' || o.status === 'rejected');
+    // Staff takeaway food (ordered by delivery partners) is reported on its own line, not as customer sales.
+    const staff = data.orders.filter((o) => o.status === 'delivered' && o.order_type === 'takeaway');
+    const customerOrders = data.orders.filter((o) => o.order_type !== 'takeaway');
+    const delivered = customerOrders.filter((o) => o.status === 'delivered');
+    const cancelled = customerOrders.filter((o) => o.status === 'cancelled' || o.status === 'rejected');
     const sales = delivered.reduce((s, o) => s + o.grand_total, 0);
     const byDay = new Map<string, { day: string; sales: number; orders: number }>();
     const days = RANGES.find((r) => r.key === range)!.days;
@@ -53,6 +56,7 @@ export default function ReportsPage() {
       sales, count: delivered.length, aov: delivered.length ? sales / delivered.length : 0, cancelled: cancelled.length,
       discount: delivered.reduce((s, o) => s + o.discount, 0), tax: delivered.reduce((s, o) => s + o.tax, 0),
       riderPayout: delivered.reduce((s, o) => s + o.rider_fee, 0),
+      staffCount: staff.length, staffValue: staff.reduce((s, o) => s + o.grand_total, 0), staffTax: staff.reduce((s, o) => s + o.tax, 0),
       series: [...byDay.values()].map((r) => ({ ...r, sales: Math.round(r.sales) })),
       top: [...top.values()].sort((a, b) => b.qty - a.qty).slice(0, 10),
       split: [
@@ -65,14 +69,14 @@ export default function ReportsPage() {
   const exportCsv = () => {
     if (!data) return;
     downloadCsv(`vv-orders-${range}-${istDay(new Date())}.csv`, [
-      ['Order no', 'Placed (IST)', 'Customer', 'Phone', 'Status', 'Payment', 'Payment status', 'Items total', 'Discount', 'Coupon', 'Packaging', 'Delivery', 'GST', 'Grand total', 'Rider', 'Rider fee'],
-      ...data.orders.map((o) => [o.order_no, fmtDateTime(o.created_at), o.contact_name, o.contact_phone, o.status, o.payment_method, o.payment_status, o.items_total, o.discount, o.coupon_code, o.packaging_fee, o.delivery_fee, o.tax, o.grand_total, o.rider_name, o.rider_fee]),
+      ['Order no', 'Type', 'Placed (IST)', 'Customer', 'Phone', 'Status', 'Payment', 'Payment status', 'Items total', 'Discount', 'Coupon', 'Packaging', 'Delivery', 'GST', 'Grand total', 'Rider', 'Rider fee'],
+      ...data.orders.map((o) => [o.order_no, o.order_type === 'takeaway' ? 'Staff takeaway' : 'Delivery', fmtDateTime(o.created_at), o.contact_name, o.contact_phone, o.status, o.payment_method, o.payment_status, o.items_total, o.discount, o.coupon_code, o.packaging_fee, o.delivery_fee, o.tax, o.grand_total, o.rider_name, o.rider_fee]),
     ]);
   };
 
   return (
     <div>
-      <PageHeader title="Reports" subtitle="Delivered orders only, IST" actions={<>
+      <PageHeader title="Reports" subtitle="Delivered customer orders, IST · staff takeaway shown separately" actions={<>
         <div className="flex rounded-xl bg-gray-100 p-1">
           {RANGES.map((r) => <button key={r.key} onClick={() => setRange(r.key)} className={clsx('rounded-lg px-3 py-1.5 text-sm font-semibold', range === r.key ? 'bg-white shadow' : 'text-gray-600')}>{r.label}</button>)}
         </div>
@@ -86,6 +90,13 @@ export default function ReportsPage() {
               <Card key={l} className="p-4"><p className="text-xs font-semibold uppercase text-gray-500">{l}</p><p className="mt-1 text-2xl font-extrabold text-gray-900">{v}</p></Card>
             ))}
           </div>
+          <Card className="flex flex-wrap items-center justify-between gap-2 border-l-4 border-l-fuchsia-500 p-4">
+            <div>
+              <p className="text-xs font-semibold uppercase text-gray-500">Staff takeaway (delivery partners’ food)</p>
+              <p className="text-sm text-gray-600">Not included in sales, orders or rider earnings above.</p>
+            </div>
+            <p className="text-lg font-extrabold text-gray-900">{stats.staffCount} orders · {inr(stats.staffValue)} <span className="text-xs font-semibold text-gray-500">(GST {inr(stats.staffTax)})</span></p>
+          </Card>
           <div className="grid gap-5 lg:grid-cols-3">
             <Card className="p-4 lg:col-span-2">
               <h2 className="mb-3 font-bold">Daily sales</h2>

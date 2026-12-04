@@ -1,7 +1,7 @@
 import clsx from 'clsx';
-import { History, ListChecks, LogOut } from 'lucide-react';
+import { History, ListChecks, LogOut, ShoppingBag, UserCog } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { NavLink, Route, Routes, useNavigate } from 'react-router-dom';
+import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
@@ -10,10 +10,14 @@ import { Toggle } from '../../components/ui';
 import DeliveryHome from './DeliveryHome';
 import DeliveryOrderPage from './DeliveryOrderPage';
 import DeliveryHistory from './DeliveryHistory';
+import StaffOrderPage from './StaffOrderPage';
+import StaffOrdersList from './StaffOrdersList';
+import DeliveryAccount from './DeliveryAccount';
 
 export default function DeliveryApp() {
   const { profile, signOut } = useAuth();
   const nav = useNavigate();
+  const { pathname } = useLocation();
   const [online, setOnline] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -52,11 +56,19 @@ export default function DeliveryApp() {
           <Route index element={<DeliveryHome online={!!online} />} />
           <Route path="order/:id" element={<DeliveryOrderPage />} />
           <Route path="history" element={<DeliveryHistory />} />
+          <Route path="staff" element={<StaffOrderPage />} />
+          <Route path="staff-orders" element={<StaffOrdersList />} />
+          <Route path="account" element={<DeliveryAccount />} />
         </Routes>
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto flex max-w-md border-t bg-white pb-safe">
-        {[{ to: '/delivery', label: 'Deliveries', icon: ListChecks, end: true }, { to: '/delivery/history', label: 'Earnings', icon: History }].map(({ to, label, icon: Icon, end }) => (
-          <NavLink key={to} to={to} end={end} className={({ isActive }) => clsx('flex flex-1 flex-col items-center py-2 text-xs font-semibold', isActive ? 'text-brand-700' : 'text-gray-500')}>
+        {[
+          { to: '/delivery', label: 'Deliveries', icon: ListChecks, end: true },
+          { to: '/delivery/staff', label: 'Staff food', icon: ShoppingBag },
+          { to: '/delivery/history', label: 'Earnings', icon: History },
+          { to: '/delivery/account', label: 'Account', icon: UserCog },
+        ].map(({ to, label, icon: Icon, end }) => (
+          <NavLink key={to} to={to} end={end} className={({ isActive }) => clsx('flex flex-1 flex-col items-center py-2 text-xs font-semibold', isActive || (to === '/delivery/staff' && pathname.startsWith('/delivery/staff')) ? 'text-brand-700' : 'text-gray-500')}>
             <Icon className="h-5 w-5" /> {label}
           </NavLink>
         ))}

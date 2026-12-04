@@ -7,6 +7,7 @@ export type OrderStatus =
 export type PaymentMethod = 'cod' | 'online';
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refund_pending' | 'refunded';
 export type CouponType = 'percent' | 'flat';
+export type OrderType = 'delivery' | 'takeaway';
 
 export interface Profile {
   id: string;
@@ -16,6 +17,8 @@ export interface Profile {
   role: UserRole;
   is_active: boolean;
   created_at: string;
+  /** true after an admin set a temporary password: the app asks for a new one. null on older accounts. */
+  must_change_password?: boolean | null;
 }
 
 export interface Address {
@@ -95,6 +98,10 @@ export interface RestaurantSettings {
   gst_percent: number;
   packaging_fee: number;
   rider_fee_per_delivery: number;
+  /** typical kitchen time per order, minutes (null on older databases → 20) */
+  prep_time_minutes: number | null;
+  /** average rider speed for delivery ETAs, km/h (null on older databases → 20) */
+  avg_speed_kmph: number | null;
   phone: string | null;
   email: string | null;
   address: string | null;
@@ -117,6 +124,12 @@ export interface Order {
   contact_name: string;
   contact_phone: string;
   address: AddressSnapshot;
+  /** 'delivery' (null on old orders) or 'takeaway' (staff food collected at the counter) */
+  order_type: OrderType | null;
+  placed_by_role: UserRole | null;
+  /** kitchen / ride estimates in minutes fixed when the order was placed (null on old orders) */
+  prep_eta_minutes: number | null;
+  delivery_eta_minutes: number | null;
   distance_km: number | null;
   items_total: number;
   discount: number;
@@ -237,18 +250,40 @@ export interface OrderDetail {
   review: Review | null;
 }
 
+// The API serialises every field in snake_case.
 export interface RiderInfo {
   profile: Profile;
   status: RiderStatus | null;
-  activeOrders: number;
-  deliveredToday: number;
+  active_orders: number;
+  delivered_today: number;
 }
 
 export interface CustomerInfo {
   profile: Profile;
   orders: number;
   spent: number;
-  lastOrderAt: string | null;
+  last_order_at: string | null;
+}
+
+export interface RiderEarningsRow {
+  rider_id: string | null;
+  rider_name: string | null;
+  phone: string | null;
+  is_active: boolean;
+  deliveries: number;
+  earnings: number;
+  cod_collected: number;
+  order_value: number;
+  /** staff takeaway food ordered by this rider (not part of earnings) */
+  staff_orders: number;
+  staff_order_value: number;
+}
+
+export interface RiderEarningsReport {
+  from: string;
+  to: string;
+  rows: RiderEarningsRow[];
+  totals: RiderEarningsRow;
 }
 
 export interface RazorpayStart {

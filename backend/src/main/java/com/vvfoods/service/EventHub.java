@@ -37,6 +37,7 @@ public class EventHub {
     public void orderChanged(Order o) {
         Map<String, Object> d = new HashMap<>();
         d.put("id", o.id); d.put("customer_id", o.customerId); d.put("rider_id", o.riderId); d.put("status", o.status);
+        d.put("order_type", o.orderType == null ? "delivery" : o.orderType);
         String rider = o.riderId, customer = o.customerId;
         afterCommit(() -> send("order", d, c -> c.role == User.Role.admin || c.userId.equals(customer) || (rider != null && c.userId.equals(rider))));
     }

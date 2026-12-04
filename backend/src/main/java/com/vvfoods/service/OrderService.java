@@ -46,7 +46,13 @@ public class OrderService {
     }
 
     // ------------------------------------------------------------------ quote
-    public Dto.Quote quote(Dto.OrderInput in, User me) {
+    public Dto.Quote quote(Dto.OrderInput in, User me) { return quote(in, me, false); }
+
+    /**
+     * takeaway = staff food ordered by a delivery partner: collected at the counter, so no address, delivery fee,
+     * packaging fee, minimum order or coupon. Item prices, availability and GST work exactly as for customers.
+     */
+    public Dto.Quote quote(Dto.OrderInput in, User me, boolean takeaway) {
         RestaurantSettings s = catalog.settings();
         Dto.Quote q = new Dto.Quote();
         q.isOpen = Money.isOpenNow(s.isOpen, s.openTime, s.closeTime);
@@ -80,9 +86,9 @@ public class OrderService {
             q.lines.add(ql);
             items = Money.r2(items + price * l.qty);
         }
-        if (items > 0 && items < s.minOrder) q.errors.add("Minimum order is ₹" + fmt(s.minOrder) + ". Add ₹" + fmt(Money.r2(s.minOrder - items)) + " more.");
+        if (!takeaway && items > 0 && items < s.minOrder) q.errors.add("Minimum order is ₹" + fmt(s.minOrder) + ". Add ₹" + fmt(Money.r2(s.minOrder - items)) + " more.");
 
-        if (in.addressId != null && !in.addressId.isBlank()) {
+        if (!takeaway && in.addressId != null && !in.addressId.isBlank()) {
             Address a = me == null ? null : addresses.findByIdAndUserId(in.addressId, me.id).orElse(null);
             if (a == null) q.errors.add("Delivery address not found.");
             else {
@@ -94,7 +100,8 @@ public class OrderService {
 
         double discount = 0;
         String code = in.couponCode == null ? null : in.couponCode.trim();
-        if (code != null && !code.isEmpty()) {
+        if (takeaway && code != null && !code.isEmpty()) q.couponError = "Coupons cannot be used on staff orders.";
+        else if (code != null && !code.isEmpty()) {
             Coupon c = coupons.findByCodeIgnoreCase(code).orElse(null);
             Instant now = Instant.now();
             List<Order> mine = me == null ? List.of() : orders.findByCustomerId(me.id).stream()
@@ -116,8 +123,8 @@ public class OrderService {
 
         q.itemsTotal = items;
         q.discount = discount;
-        q.packagingFee = items > 0 ? s.packagingFee : 0;
-        q.deliveryFee = items > 0 ? (items >= s.freeDeliveryAbove ? 0 : s.deliveryFee) : 0;
+        q.packagingFee = items > 0 && !takeaway ? s.packagingFee : 0;
+        q.deliveryFee = items > 0 && !takeaway ? (items >= s.freeDeliveryAbove ? 0 : s.deliveryFee) : 0;
         q.gstPercent = s.gstPercent;
         q.tax = Money.r2((items - discount + q.packagingFee) * s.gstPercent / 100);
         q.grandTotal = Money.r2(items - discount + q.packagingFee + q.deliveryFee + q.tax);
@@ -130,6 +137,7 @@ public class OrderService {
     // ------------------------------------------------------------------ place
     @Transactional
     public synchronized String place(Dto.OrderInput in, User me) {
+        if (me.role == User.Role.delivery) throw ApiException.bad("Delivery partners can order staff food (takeaway) from the Staff food page in the delivery app.");
         if (me.fullName == null || me.fullName.isBlank() || me.phone == null) throw ApiException.bad("Please add your name and phone number before ordering");
         if (in.addressId == null || in.addressId.isBlank()) throw ApiException.bad("Please select a delivery address");
         if (!"cod".equals(in.paymentMethod) && !"online".equals(in.paymentMethod)) throw ApiException.bad("Choose a payment method");
@@ -146,6 +154,10 @@ public class OrderService {
         o.distanceKm = q.distanceKm; o.itemsTotal = q.itemsTotal; o.discount = q.discount; o.couponCode = q.couponCode;
         o.packagingFee = q.packagingFee; o.deliveryFee = q.deliveryFee; o.tax = q.tax; o.grandTotal = q.grandTotal;
         o.paymentMethod = in.paymentMethod;
+        o.orderType = "delivery";
+        o.placedByRole = me.role.name();
+        o.prepEtaMinutes = prepEta(q);
+        o.deliveryEtaMinutes = rideEta(q.distanceKm);
         o.note = in.note == null || in.note.isBlank() ? null : in.note.trim().substring(0, Math.min(300, in.note.trim().length()));
         o.otp = String.format("%04d", RND.nextInt(10000));
         o.status = "payment_pending";
@@ -158,6 +170,59 @@ public class OrderService {
         }
         setStatus(o, "cod".equals(in.paymentMethod) ? "placed" : "payment_pending", null, me.id);
         return o.id;
+    }
+
+    /** Staff takeaway order placed by a delivery partner: pay at the counter (cash), no rider, no OTP needed. */
+    @Transactional
+    public synchronized String placeStaff(Dto.OrderInput in, User me) {
+        if (me.role != User.Role.delivery) throw ApiException.forbidden("Only delivery partners can place staff orders");
+        long active = orders.findByCustomerIdAndOrderTypeAndStatusIn(me.id, "takeaway", ACTIVE).size();
+        if (active >= 3) throw ApiException.bad("You already have 3 staff orders in progress. Please collect them first.");
+        in.addressId = null; in.couponCode = null;
+        Dto.Quote q = quote(in, me, true);
+        if (!q.ok) throw ApiException.bad(q.errors.get(0));
+        RestaurantSettings s = catalog.settings();
+
+        Order o = new Order();
+        o.orderNo = orders.maxOrderNo() + 1;
+        o.customerId = me.id; o.contactName = me.fullName; o.contactPhone = me.phone;
+        o.orderType = "takeaway"; o.placedByRole = me.role.name();
+        o.address.label = "Takeaway"; o.address.line = "Staff takeaway · collect at the counter"; o.address.lat = s.lat; o.address.lng = s.lng;
+        o.itemsTotal = q.itemsTotal; o.discount = 0; o.packagingFee = 0; o.deliveryFee = 0; o.tax = q.tax; o.grandTotal = q.grandTotal;
+        o.paymentMethod = "cod"; // pay at the counter
+        o.prepEtaMinutes = prepEta(q);
+        o.note = in.note == null || in.note.isBlank() ? null : in.note.trim().substring(0, Math.min(300, in.note.trim().length()));
+        o.otp = String.format("%04d", RND.nextInt(10000));
+        o.status = "placed";
+        orders.save(o);
+        for (Dto.QuoteLine l : q.lines) {
+            OrderItem it = new OrderItem();
+            it.orderId = o.id; it.itemId = l.itemId; it.variantId = l.variantId; it.name = l.name; it.variantName = l.variantName;
+            it.price = l.price; it.qty = l.qty; it.isVeg = l.isVeg; it.lineTotal = l.lineTotal;
+            orderItems.save(it);
+        }
+        setStatus(o, "placed", "Staff takeaway order by " + me.fullName, me.id);
+        return o.id;
+    }
+
+    public List<Order> myStaffOrders(User me) {
+        return orders.findByCustomerIdAndOrderTypeOrderByCreatedAtDesc(me.id, "takeaway", PageRequest.of(0, 50));
+    }
+
+    /** Kitchen estimate: the restaurant's prep time setting, or the slowest dish in the order if that takes longer. */
+    private int prepEta(Dto.Quote q) {
+        int base = catalog.settings().prepMinutes();
+        Map<String, Integer> prep = new HashMap<>();
+        catalog.menu().forEach(m -> prep.put(m.id, m.prepMinutes));
+        int slowest = q.lines.stream().mapToInt(l -> prep.getOrDefault(l.itemId, 0)).max().orElse(0);
+        return Math.max(base, slowest);
+    }
+
+    /** Ride estimate: 5 min handover + distance at the average rider speed, at least 10 minutes. */
+    private Integer rideEta(Double distanceKm) {
+        if (distanceKm == null) return null;
+        double speed = catalog.settings().speedKmph();
+        return (int) Math.max(10, Math.round(5 + distanceKm / speed * 60));
     }
 
     // ------------------------------------------------------------------ helpers
@@ -267,6 +332,7 @@ public class OrderService {
             case "accepted", "rejected" -> "placed".equals(o.status);
             case "preparing" -> "accepted".equals(o.status);
             case "ready" -> List.of("accepted", "preparing").contains(o.status);
+            case "delivered" -> o.isTakeaway() && "ready".equals(o.status); // staff takeaway handed over at the counter
             case "cancelled" -> !List.of("delivered", "cancelled", "rejected").contains(o.status);
             default -> false;
         };
@@ -278,6 +344,11 @@ public class OrderService {
             if ("paid".equals(o.paymentStatus)) o.paymentStatus = "refund_pending";
             if (o.riderId != null) events.riderRefresh(o.riderId);
         }
+        if (status.equals("delivered")) {
+            o.paymentStatus = "paid"; // paid at the counter
+            setStatus(o, "delivered", "Handed over at the counter", me.id);
+            return;
+        }
         if (status.equals("ready")) {
             o.readyAt = Instant.now();
             if (o.riderId != null) { setStatus(o, "assigned", "Food is ready · rider assigned", me.id); return; }
@@ -288,6 +359,7 @@ public class OrderService {
     @Transactional
     public void adminAssignRider(String id, String riderId, User me) {
         Order o = lock(id);
+        if (o.isTakeaway()) throw ApiException.bad("Staff takeaway orders are collected at the counter; no rider is needed");
         if (!List.of("accepted", "preparing", "ready", "assigned").contains(o.status))
             throw ApiException.bad("A rider can only be assigned to an accepted order that has not been picked up");
         User r = users.findById(riderId).filter(u -> u.role == User.Role.delivery && u.isActive)
@@ -314,6 +386,52 @@ public class OrderService {
                     && o.deliveredAt.atZone(Money.IST).toLocalDate().equals(today)).count();
             return ri;
         }).toList();
+    }
+
+    /**
+     * Admin "Rider earnings": per rider, deliveries completed between two IST dates (inclusive), with the same
+     * earnings calculation as the rider's own Earnings screen (sum of the payout recorded on each delivered order),
+     * cash collected for COD orders and the value of orders delivered. Staff takeaway orders are listed separately.
+     */
+    public Dto.RiderEarningsReport riderEarnings(LocalDate from, LocalDate to) {
+        if (to.isBefore(from)) { LocalDate t = from; from = to; to = t; }
+        if (ChronoUnit.DAYS.between(from, to) > 92) throw ApiException.bad("Choose a range of up to 3 months");
+        Instant start = from.atStartOfDay(Money.IST).toInstant(), end = to.plusDays(1).atStartOfDay(Money.IST).toInstant();
+        List<Order> delivered = orders.findByStatusAndDeliveredAtGreaterThanEqualAndDeliveredAtLessThan("delivered", start, end);
+        Map<String, Dto.RiderEarningsRow> rows = new LinkedHashMap<>();
+        for (User r : users.findByRoleOrderByFullName(User.Role.delivery)) {
+            Dto.RiderEarningsRow row = new Dto.RiderEarningsRow();
+            row.riderId = r.id; row.riderName = r.fullName; row.phone = r.phone; row.isActive = r.isActive;
+            rows.put(r.id, row);
+        }
+        for (Order o : delivered) {
+            if (o.isTakeaway()) {
+                Dto.RiderEarningsRow row = rows.get(o.customerId);
+                if (row != null) { row.staffOrders++; row.staffOrderValue = Money.r2(row.staffOrderValue + o.grandTotal); }
+                continue;
+            }
+            if (o.riderId == null) continue;
+            Dto.RiderEarningsRow row = rows.computeIfAbsent(o.riderId, k -> {
+                Dto.RiderEarningsRow n = new Dto.RiderEarningsRow(); n.riderId = k; n.riderName = o.riderName; n.phone = o.riderPhone; return n;
+            });
+            row.deliveries++;
+            row.earnings = Money.r2(row.earnings + o.riderFee);
+            row.orderValue = Money.r2(row.orderValue + o.grandTotal);
+            if ("cod".equals(o.paymentMethod)) row.codCollected = Money.r2(row.codCollected + o.grandTotal);
+        }
+        Dto.RiderEarningsReport rep = new Dto.RiderEarningsReport();
+        rep.from = from.toString(); rep.to = to.toString();
+        rep.rows = new ArrayList<>(rows.values());
+        rep.rows.sort(Comparator.comparingDouble((Dto.RiderEarningsRow r) -> -r.earnings).thenComparing(r -> r.riderName == null ? "" : r.riderName));
+        Dto.RiderEarningsRow t = new Dto.RiderEarningsRow();
+        t.riderName = "Total"; t.isActive = true;
+        for (Dto.RiderEarningsRow r : rep.rows) {
+            t.deliveries += r.deliveries; t.earnings += r.earnings; t.codCollected += r.codCollected; t.orderValue += r.orderValue;
+            t.staffOrders += r.staffOrders; t.staffOrderValue += r.staffOrderValue;
+        }
+        t.earnings = Money.r2(t.earnings); t.codCollected = Money.r2(t.codCollected); t.orderValue = Money.r2(t.orderValue); t.staffOrderValue = Money.r2(t.staffOrderValue);
+        rep.totals = t;
+        return rep;
     }
 
     public List<Dto.CustomerInfo> customers() {

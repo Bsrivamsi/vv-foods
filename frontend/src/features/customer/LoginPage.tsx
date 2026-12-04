@@ -1,5 +1,4 @@
 import clsx from 'clsx';
-import { Eye, EyeOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -8,22 +7,9 @@ import { homeForRole, useAuth } from '../../context/AuthContext';
 import { errMsg, imgUrl } from '../../lib/format';
 import { fieldErrors, loginSchema, registerSchema } from '../../lib/validation';
 import { Button, Input } from '../../components/ui';
+import { PasswordInput } from '../../components/PasswordInput';
 
 type Mode = 'login' | 'register';
-
-function PasswordInput(props: { label: string; value: string; onChange: (v: string) => void; error?: string; autoComplete: string; hint?: string }) {
-  const [show, setShow] = useState(false);
-  return (
-    <div className="relative">
-      <Input label={props.label} type={show ? 'text' : 'password'} autoComplete={props.autoComplete} value={props.value}
-        onChange={(e) => props.onChange(e.target.value)} error={props.error} hint={props.hint} className="pr-11" />
-      <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? 'Hide password' : 'Show password'}
-        className="absolute right-3 top-[34px] rounded-md p-1 text-stone-400 hover:text-ink">
-        {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-      </button>
-    </div>
-  );
-}
 
 export default function LoginPage({ initialMode = 'login' }: { initialMode?: Mode }) {
   const { user, profile } = useAuth();
@@ -105,6 +91,9 @@ export default function LoginPage({ initialMode = 'login' }: { initialMode?: Mod
             <>
               <Input label="Email or mobile number" autoComplete="username" value={f.identifier} onChange={(e) => set('identifier')(e.target.value)} error={errs.identifier} placeholder="you@example.com or 98765 43210" />
               <PasswordInput label="Password" autoComplete="current-password" value={f.password} onChange={set('password')} error={errs.password} />
+              <div className="-mt-2 text-right">
+                <Link to="/forgot-password" state={{ identifier: f.identifier.trim() }} className="text-sm font-semibold text-brand-600 hover:underline">Forgot password?</Link>
+              </div>
             </>
           )}
           {err && <p className="rounded-xl bg-red-50 px-3 py-2.5 text-sm font-medium text-red-700" role="alert">{err}</p>}

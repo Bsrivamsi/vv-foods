@@ -20,4 +20,9 @@ public class RiderController {
     @PostMapping("/orders/{id}/action") public void action(@PathVariable String id, @Valid @RequestBody Dto.RiderActionReq a) { orders.riderAction(id, a.action, current.user()); }
     @PostMapping("/orders/{id}/complete") public void complete(@PathVariable String id, @Valid @RequestBody Dto.Otp o) { orders.completeDelivery(id, o.otp, current.user()); }
     @PostMapping("/location") public void location(@RequestBody Dto.Location l) { orders.pushLocation(current.user(), l); }
+
+    // ---- staff food (takeaway only, pay at the counter)
+    @PostMapping("/staff-orders/quote") public Dto.Quote staffQuote(@RequestBody Dto.OrderInput in) { in.addressId = null; in.couponCode = null; return orders.quote(in, current.user(), true); }
+    @PostMapping("/staff-orders") public java.util.Map<String, String> placeStaff(@RequestBody Dto.OrderInput in) { return java.util.Map.of("id", orders.placeStaff(in, current.user())); }
+    @GetMapping("/staff-orders") public List<Order> staffOrders() { return orders.myStaffOrders(current.user()); }
 }

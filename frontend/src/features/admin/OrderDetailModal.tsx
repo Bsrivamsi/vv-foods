@@ -2,7 +2,7 @@ import { MapPin, Navigation, Phone, Printer, Receipt } from 'lucide-react';
 import { api } from '../../api';
 import { useCatalog } from '../../context/CatalogContext';
 import { useAsync } from '../../lib/hooks';
-import { fmtDateTime, fmtTime, inr, STATUS_LABEL, telHref } from '../../lib/format';
+import { fmtDateTime, fmtTime, inr, statusLabelFor, telHref } from '../../lib/format';
 import { mapsDirectionsUrl } from '../../lib/geo';
 import { Badge, Button, Modal, Spinner, StatusBadge, VegDot } from '../../components/ui';
 import { BillBreakdown } from '../customer/BillBreakdown';
@@ -14,6 +14,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: { orderId: str
   const { data, loading, error, reload } = useAsync(() => api.getOrderDetail(orderId), [orderId]);
   const changed = () => { void reload(); onChanged(); };
   const o = data?.order;
+  const staff = o?.order_type === 'takeaway';
   return (
     <Modal open onClose={onClose} wide title={o ? `Order #${o.order_no}` : 'Order'}
       footer={o && data ? (
@@ -29,8 +30,9 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: { orderId: str
         <div className="grid gap-5 md:grid-cols-2">
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge status={o.status} />
-              <Badge className={o.payment_method === 'cod' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}>{o.payment_method === 'cod' ? 'COD' : 'Online'} · {o.payment_status.replace('_', ' ')}</Badge>
+              {staff && <Badge className="bg-fuchsia-100 text-fuchsia-800">STAFF TAKEAWAY – {o.contact_name}</Badge>}
+              <StatusBadge status={o.status} takeaway={staff} />
+              <Badge className={o.payment_method === 'cod' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}>{staff ? 'Pay at counter' : o.payment_method === 'cod' ? 'COD' : 'Online'} · {o.payment_status.replace('_', ' ')}</Badge>
               <span className="text-xs text-gray-500">{fmtDateTime(o.created_at)}</span>
             </div>
             <div>
@@ -48,9 +50,11 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: { orderId: str
             <div className="rounded-xl bg-gray-50 p-3">
               <p className="font-bold">{o.contact_name}</p>
               <a href={telHref(o.contact_phone)} className="inline-flex items-center gap-1 text-brand-700"><Phone className="h-3.5 w-3.5" /> {o.contact_phone}</a>
-              <p className="mt-2 flex gap-1 text-gray-700"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /> {o.address.line}{o.address.landmark && ` · ${o.address.landmark}`}</p>
-              <p className="text-xs text-gray-500">{o.distance_km != null && `${o.distance_km} km`}</p>
-              <a href={mapsDirectionsUrl(o.address)} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand-700"><Navigation className="h-3 w-3" /> Open in Google Maps</a>
+              {staff ? <p className="mt-2 text-gray-700">Delivery partner’s own food · takeaway at the counter · no rider or OTP needed</p> : <>
+                <p className="mt-2 flex gap-1 text-gray-700"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /> {o.address.line}{o.address.landmark && ` · ${o.address.landmark}`}</p>
+                <p className="text-xs text-gray-500">{o.distance_km != null && `${o.distance_km} km`}</p>
+                <a href={mapsDirectionsUrl(o.address)} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand-700"><Navigation className="h-3 w-3" /> Open in Google Maps</a>
+              </>}
             </div>
             {o.rider_name && (
               <div className="rounded-xl bg-gray-50 p-3">
@@ -59,12 +63,12 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: { orderId: str
                 {o.rider_phone && <a href={telHref(o.rider_phone)} className="text-brand-700">{o.rider_phone}</a>}
               </div>
             )}
-            {data.otp && <p className="text-xs text-gray-500">Delivery OTP (for support only): <b className="font-mono">{data.otp}</b></p>}
+            {data.otp && !staff && <p className="text-xs text-gray-500">Delivery OTP (for support only): <b className="font-mono">{data.otp}</b></p>}
             {o.cancel_reason && <p className="text-red-700">Reason: {o.cancel_reason}</p>}
             <div>
               <h3 className="mb-1 font-bold">Timeline</h3>
               <ol className="space-y-1 text-xs text-gray-600">
-                {data.history.map((h) => <li key={h.id}><span className="font-mono">{fmtTime(h.created_at)}</span> · {STATUS_LABEL[h.status]}{h.note && ` — ${h.note}`}</li>)}
+                {data.history.map((h) => <li key={h.id}><span className="font-mono">{fmtTime(h.created_at)}</span> · {statusLabelFor(h.status, staff)}{h.note && ` — ${h.note}`}</li>)}
               </ol>
             </div>
           </div>

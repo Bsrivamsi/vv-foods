@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { BarChart3, Bike, ClipboardList, ExternalLink, LayoutGrid, LogOut, Settings, Tag, Users, UtensilsCrossed } from 'lucide-react';
+import { BarChart3, Bike, ClipboardList, ExternalLink, KeyRound, LayoutGrid, LogOut, Settings, Tag, UserCog, Users, UtensilsCrossed } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { Link, NavLink, Route, Routes, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -14,6 +14,7 @@ const RidersPage = lazy(() => import('./RidersPage'));
 const CustomersPage = lazy(() => import('./CustomersPage'));
 const SettingsPage = lazy(() => import('./SettingsPage'));
 const ReportsPage = lazy(() => import('./ReportsPage'));
+const AccountPage = lazy(() => import('./AccountPage'));
 
 const NAV = [
   { to: '/admin', label: 'Orders', icon: ClipboardList, end: true },
@@ -24,6 +25,7 @@ const NAV = [
   { to: '/admin/customers', label: 'Customers', icon: Users },
   { to: '/admin/reports', label: 'Reports', icon: BarChart3 },
   { to: '/admin/settings', label: 'Settings', icon: Settings },
+  { to: '/admin/account', label: 'My account', icon: UserCog },
 ];
 
 export default function AdminApp() {
@@ -47,6 +49,7 @@ export default function AdminApp() {
         <div className="space-y-2 border-t border-white/10 p-4 text-xs">
           <p className="flex items-center gap-2"><span className={clsx('h-2 w-2 rounded-full', openNow ? 'bg-green-400' : 'bg-red-400')} /> {openNow ? 'Accepting orders' : 'Closed'}</p>
           <p className="truncate text-stone-400">{profile?.full_name || profile?.email}</p>
+          <Link to="/admin/account" className="flex items-center gap-1 hover:text-white"><KeyRound className="h-3 w-3" /> Change password</Link>
           <Link to="/" className="flex items-center gap-1 hover:text-white"><ExternalLink className="h-3 w-3" /> View store</Link>
           <button onClick={async () => { await signOut(); nav('/'); }} className="flex items-center gap-1 hover:text-white"><LogOut className="h-3 w-3" /> Sign out</button>
         </div>
@@ -74,6 +77,7 @@ export default function AdminApp() {
               <Route path="customers" element={<CustomersPage />} />
               <Route path="reports" element={<ReportsPage />} />
               <Route path="settings" element={<SettingsPage />} />
+              <Route path="account" element={<AccountPage />} />
             </Routes>
           </Suspense>
         </main>

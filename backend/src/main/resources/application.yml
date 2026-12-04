@@ -43,6 +43,14 @@ app:
     key-id: ${RAZORPAY_KEY_ID:}
     key-secret: ${RAZORPAY_KEY_SECRET:}
     webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+  mail:
+    # SMTP for password-reset codes. Leave MAIL_HOST empty to log codes on the server instead (development).
+    # Gmail: MAIL_HOST=smtp.gmail.com MAIL_PORT=587 MAIL_USERNAME=you@gmail.com MAIL_PASSWORD=<16-char app password>
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    from: ${MAIL_FROM:}
   bootstrap:
     # First-run staff accounts (only created when no admin exists). Change the passwords after first sign-in.
     admin-email: ${ADMIN_EMAIL:owner@vvfoods.in}

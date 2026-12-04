@@ -4,9 +4,9 @@ Food ordering web app for **VV Foods, Hyderabad** with its own delivery team. On
 
 | Role | URL | What they do |
 |---|---|---|
-| **Customer** | `/#/` | Sign up with name, email, mobile & password · browse the photo menu by category · veg filter & search · cart · saved addresses with map pin · coupons · pay online (Razorpay) or cash · live tracking with the rider on a map · delivery OTP · reorder · ratings |
-| **Admin** (owner/staff) | `/#/admin` | Live order board (real-time, with sound alerts) · accept/reject · preparing/ready · assign riders · KOT & bill printing · menu/category/coupon management with photo upload · riders · customers · settings · reports + CSV |
-| **Delivery partner** | `/#/delivery` | Online/offline · assigned orders · accept/decline · navigation · Picked up → Out for delivery → Delivered (customer OTP) · live GPS · earnings |
+| **Customer** | `/#/` | Sign up with name, email, mobile & password · forgot password (emailed code) · browse the photo menu by category · veg filter & search · cart · saved addresses with map pin · coupons · pay online (Razorpay) or cash · live tracking with the rider on a map · live “Food ready in mm:ss” / “Arriving in mm:ss” timers and “Delivered in X min” · delivery OTP · reorder · ratings |
+| **Admin** (owner/staff) | `/#/admin` | Live order board (real-time, with sound alerts) · accept/reject · preparing/ready · assign riders · staff takeaway orders (flagged, “Handed over”) · KOT & bill printing · menu/category/coupon management with photo upload · riders + **rider-wise earnings per day** (CSV) · temporary passwords for riders/customers · customers · settings · reports + CSV · change password |
+| **Delivery partner** | `/#/delivery` | Online/offline · assigned orders · accept/decline · navigation · Picked up → Out for delivery → Delivered (customer OTP) · live GPS · earnings · **Staff food** (order your own meal, takeaway, pay at counter) with live status · change password |
 
 ## Tech stack
 
@@ -58,7 +58,7 @@ npm install
 npm run dev
 ```
 
-First-start accounts (change the passwords from **Profile → Change password**):
+First-start accounts (change the passwords from **Profile → Change password**, or **My account** in the admin and **Account** in the delivery app):
 
 | Who | Sign in with | Password |
 |---|---|---|
@@ -67,6 +67,8 @@ First-start accounts (change the passwords from **Profile → Change password**)
 | Customers | Register at `/#/register` | — |
 
 Riders and admins use the same Sign in page as customers; they land on their own dashboards.
+
+**Forgot password** (everyone): *Sign in → Forgot password?* → enter email or mobile → a 6-digit code is emailed (valid 10 minutes, 5 tries, max 1 request/minute and 5/hour per account; the answer never reveals whether an account exists) → enter the code and a new password. All existing sign-ins of that account are ended. Without `MAIL_HOST` the code is written to the server log (`[DEV] Password reset code …`). Fallback: an admin can set a **temporary password** for a rider (*Riders → key icon*) or customer (*Customers → key icon*); the user must choose a new password right after signing in.
 
 ## Run in production
 
@@ -101,6 +103,7 @@ Build the frontend with `VITE_API_URL=https://api.your-domain.in npm run build`,
 | `CORS_ORIGINS` | `http://localhost:5173` | Allowed browser origins when the frontend is hosted separately |
 | `UPLOAD_DIR` | `./uploads` | Where menu photos uploaded from the admin are stored (served at `/uploads/**`) |
 | `PUBLIC_BASE_URL` | request URL | Public URL used for uploaded photo links |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | empty → reset codes are logged, not emailed | SMTP for password-reset emails. Gmail: `smtp.gmail.com`, `587`, your Gmail address and a 16-character **App password**. Port 465 uses SSL, others STARTTLS. Note: Render’s free instances block outbound SMTP on ports 25/465/587; use a paid instance or an SMTP relay on port 2525 (e.g. Brevo `smtp-relay.brevo.com:2525`). |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | empty → demo payments | Razorpay. Webhook URL: `https://<api>/api/payments/webhook` (events `payment.captured`, `order.paid`) |
 
 ## API overview
@@ -109,11 +112,11 @@ All JSON is `snake_case`. Errors are `{"error": "message"}`. Authenticated calls
 
 | Area | Endpoints |
 |---|---|
-| Auth | `POST /api/auth/register` · `POST /api/auth/login` (email **or** mobile + password) · `GET/PATCH /api/me` · `POST /api/me/password` |
+| Auth | `POST /api/auth/register` · `POST /api/auth/login` (email **or** mobile + password) · `POST /api/auth/forgot` · `POST /api/auth/reset` · `GET/PATCH /api/me` · `POST /api/me/password` (returns a fresh token) |
 | Catalog (public) | `GET /api/settings` · `/api/categories` · `/api/menu` · `/api/coupons/public` |
 | Customer | `GET/POST /api/addresses` · `DELETE /api/addresses/{id}` · `POST /api/orders/quote` · `POST /api/orders` · `GET /api/orders/mine` · `GET /api/orders/{id}` · `POST /api/orders/{id}/cancel` · `/review` · `/pay` · `GET /api/orders/{id}/rider-location` · `POST /api/payments/verify` |
-| Admin | `/api/admin/settings` · `/categories` · `/menu` · `/uploads` · `/coupons` · `/orders` · `/orders/{id}/status` · `/orders/{id}/assign` · `/riders` · `/users/{id}/active` · `/customers` |
-| Rider | `/api/rider/status` · `/online` · `/deliveries` · `/orders/{id}/action` · `/orders/{id}/complete` · `/location` |
+| Admin | `/api/admin/settings` · `/categories` · `/menu` · `/uploads` · `/coupons` · `/orders` · `/orders/{id}/status` · `/orders/{id}/assign` · `/riders` · `/users/{id}/active` · `/users/{id}/temp-password` · `/customers` · `GET /reports/rider-earnings?from=YYYY-MM-DD&to=YYYY-MM-DD` |
+| Rider | `/api/rider/status` · `/online` · `/deliveries` · `/orders/{id}/action` · `/orders/{id}/complete` · `/location` · `POST /staff-orders/quote` · `POST/GET /staff-orders` |
 | Live | `GET /api/events?access_token=…` (Server-Sent Events: `order`, `rider_location`, `rider_status`) |
 
 ### Business rules enforced on the server
@@ -122,10 +125,14 @@ All JSON is `snake_case`. Errors are `{"error": "message"}`. Authenticated calls
 - Strict status state machine: `placed → accepted|rejected → preparing → ready → assigned → picked_up → out_for_delivery → delivered`; cancel with reason. Riders can only complete with the customer's **4-digit OTP** (10 attempts max) and never see the OTP.
 - Online orders stay `payment_pending` (hidden from the kitchen) until Razorpay's signature or webhook is verified; unpaid ones auto-cancel after 30 minutes.
 - Customers see rider location only for their own order while it is on the way. Deactivated users are signed out immediately.
+- A password change, reset or admin temporary password ends every existing sign-in of that account (token version in the JWT).
+- **Staff takeaway** (`order_type = takeaway`): only delivery partners, from `/api/rider/staff-orders`. Server-side prices, item availability and opening hours as usual; no address, delivery fee, packaging fee, minimum order or coupon; GST as per settings; pay at the counter. Flow: `placed → accepted → preparing → ready → delivered` (shown as **Collected**, admin “Handed over”). No rider assignment or OTP. Never counted in rider earnings and shown separately in reports. Riders cannot place delivery orders.
+- Order timers: each order stores a kitchen estimate (Settings → *Food preparation time*, default 20 min, or the slowest dish if longer) and a ride estimate (5 min + distance at Settings → *Average rider speed*, default 20 km/h). The tracking page counts down from the server’s accepted / picked-up timestamps.
+- Rider earnings (admin → Riders → *Rider earnings*): per IST day or range, deliveries, earnings (payout recorded on each delivered order — same as the rider’s own Earnings screen), COD cash collected and order value, with totals and CSV.
 
 ## Tests
 ```bash
-cd backend && mvn test        # register/login validation + full order lifecycle (MockMvc, in-memory H2)
+cd backend && mvn test        # register/login, full order lifecycle, staff takeaway + rider earnings, temp/changed passwords, forgot-password flow (MockMvc, in-memory H2)
 cd frontend && npm run typecheck
 ```
 

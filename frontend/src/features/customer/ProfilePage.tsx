@@ -4,7 +4,8 @@ import toast from 'react-hot-toast';
 import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { errMsg } from '../../lib/format';
-import { fieldErrors, passwordSchema, profileSchema, toE164 } from '../../lib/validation';
+import { fieldErrors, profileSchema, toE164 } from '../../lib/validation';
+import { ChangePasswordCard } from '../../components/ChangePasswordCard';
 import { Button, Card, Input } from '../../components/ui';
 
 export default function ProfilePage() {
@@ -14,20 +15,7 @@ export default function ProfilePage() {
   const [phone, setPhone] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [pw, setPw] = useState({ current: '', next: '' });
-  const [pwErr, setPwErr] = useState<string | null>(null);
-  const [pwBusy, setPwBusy] = useState(false);
   useEffect(() => { document.title = 'Profile · VV Foods'; }, []);
-
-  const changePassword = async () => {
-    setPwErr(null);
-    if (!pw.current) { setPwErr('Enter your current password'); return; }
-    const p = passwordSchema.safeParse(pw.next);
-    if (!p.success) { setPwErr(p.error.issues[0].message); return; }
-    setPwBusy(true);
-    try { await api.changePassword(pw.current, pw.next); setPw({ current: '', next: '' }); toast.success('Password changed'); }
-    catch (e) { setPwErr(errMsg(e)); } finally { setPwBusy(false); }
-  };
   useEffect(() => { setName(profile?.full_name ?? ''); setPhone(profile?.phone?.replace(/^\+?91/, '') ?? ''); }, [profile]);
 
   const save = async () => {
@@ -47,13 +35,7 @@ export default function ProfilePage() {
         <Input label="Email" value={user?.email ?? profile?.email ?? ''} disabled hint="You sign in with this email or your mobile number" />
         <Button onClick={save} loading={busy}>Save changes</Button>
       </Card>
-      <Card className="mt-6 space-y-4 p-5">
-        <h2 className="text-lg font-bold text-ink">Change password</h2>
-        <Input label="Current password" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} />
-        <Input label="New password" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} hint="At least 8 characters, with a letter and a number." />
-        {pwErr && <p className="text-sm text-red-600" role="alert">{pwErr}</p>}
-        <Button variant="outline" onClick={changePassword} loading={pwBusy}>Update password</Button>
-      </Card>
+      <ChangePasswordCard className="mt-6 space-y-4 p-5" />
       <div className="mt-6 flex flex-col gap-2 text-sm">
         <Link to="/orders" className="font-semibold text-brand-700">My orders →</Link>
         <Link to="/addresses" className="font-semibold text-brand-700">Saved addresses →</Link>

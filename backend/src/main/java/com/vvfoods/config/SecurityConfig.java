@@ -29,7 +29,7 @@ public class SecurityConfig {
                 .accessDeniedHandler((req, res, ex) -> json(res, 403, "You do not have access to this")))
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers("/api/auth/register", "/api/auth/login", "/api/health").permitAll()
+                .requestMatchers("/api/auth/register", "/api/auth/login", "/api/auth/forgot", "/api/auth/reset", "/api/health").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/settings", "/api/categories", "/api/menu", "/api/coupons/public").permitAll()
                 .requestMatchers("/api/payments/webhook").permitAll()
                 .requestMatchers("/uploads/**", "/", "/index.html", "/assets/**", "/images/**", "/icons/**", "/*.webmanifest", "/sw.js", "/favicon.ico").permitAll()

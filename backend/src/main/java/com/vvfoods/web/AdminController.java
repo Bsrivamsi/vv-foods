@@ -116,4 +116,22 @@ public class AdminController {
     }
 
     @GetMapping("/customers") public List<Dto.CustomerInfo> customers() { return orders.customers(); }
+
+    /** Fallback when a rider/customer cannot receive the reset email: set a temporary password they must change after signing in. */
+    @PostMapping("/users/{id}/temp-password")
+    public void tempPassword(@PathVariable String id, @Valid @RequestBody Dto.TempPassword t) { auth.adminTempPassword(current.user(), id, t.password); }
+
+    // ---- reports
+    /** Per-rider deliveries, earnings, COD cash and order value for IST dates from..to (inclusive). Defaults to today (IST). */
+    @GetMapping("/reports/rider-earnings")
+    public Dto.RiderEarningsReport riderEarnings(@RequestParam(required = false) String from, @RequestParam(required = false) String to) {
+        java.time.LocalDate today = java.time.LocalDate.now(com.vvfoods.service.Money.IST);
+        try {
+            java.time.LocalDate f = from == null || from.isBlank() ? today : java.time.LocalDate.parse(from);
+            java.time.LocalDate t = to == null || to.isBlank() ? f : java.time.LocalDate.parse(to);
+            return orders.riderEarnings(f, t);
+        } catch (java.time.format.DateTimeParseException e) {
+            throw ApiException.bad("Dates must be YYYY-MM-DD");
+        }
+    }
 }

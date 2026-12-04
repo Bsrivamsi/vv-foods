@@ -32,6 +32,8 @@ public class CatalogService {
         in.openTime = in.openTime.substring(0, 5); in.closeTime = in.closeTime.substring(0, 5);
         if (in.deliveryRadiusKm <= 0 || in.deliveryRadiusKm > 50) throw ApiException.bad("Delivery radius must be between 0 and 50 km");
         if (in.gstPercent < 0 || in.gstPercent > 28) throw ApiException.bad("GST must be between 0 and 28%");
+        if (in.prepTimeMinutes != null && (in.prepTimeMinutes < 1 || in.prepTimeMinutes > 180)) throw ApiException.bad("Preparation time must be between 1 and 180 minutes");
+        if (in.avgSpeedKmph != null && (in.avgSpeedKmph < 5 || in.avgSpeedKmph > 80)) throw ApiException.bad("Average rider speed must be between 5 and 80 km/h");
         return settings.save(in);
     }
 

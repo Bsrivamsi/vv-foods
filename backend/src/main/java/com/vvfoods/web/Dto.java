@@ -30,6 +30,17 @@ public final class Dto {
         @NotBlank @Size(min = 8, max = 72, message = "New password must be at least 8 characters") public String newPassword;
     }
 
+    public static class ForgotReq { @NotBlank(message = "Enter your email or mobile number") public String identifier; }
+    public static class ResetReq {
+        @NotBlank(message = "Enter your email or mobile number") public String identifier;
+        @NotBlank(message = "Enter the 6-digit code") public String code;
+        @NotBlank(message = "Choose a new password") @Size(min = 8, max = 72, message = "Password must be at least 8 characters") public String newPassword;
+    }
+    public static class TempPassword {
+        @NotBlank @Size(min = 8, max = 72, message = "Temporary password must be at least 8 characters") public String password;
+    }
+    public static class Message { public String message; public Message(String m) { message = m; } }
+
     // ---------- catalog ----------
     public static class MenuItemInput {
         public String id;
@@ -91,6 +102,15 @@ public final class Dto {
     }
     public static class Active { public boolean active; }
     public static class RiderInfo { public User profile; public RiderStatus status; public long activeOrders; public long deliveredToday; }
+    /** One rider's numbers for a day / date range (admin "Rider earnings"). */
+    public static class RiderEarningsRow {
+        public String riderId, riderName, phone; public boolean isActive;
+        public long deliveries; public double earnings, codCollected, orderValue;
+        public long staffOrders; public double staffOrderValue; // staff takeaway food: shown separately, never part of earnings
+    }
+    public static class RiderEarningsReport {
+        public String from, to; public List<RiderEarningsRow> rows = new ArrayList<>(); public RiderEarningsRow totals;
+    }
     public static class CustomerInfo { public User profile; public long orders; public double spent; public java.time.Instant lastOrderAt; }
 
     // ---------- rider ----------

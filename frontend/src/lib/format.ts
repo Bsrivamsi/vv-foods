@@ -78,6 +78,13 @@ export const STATUS_COLOR: Record<OrderStatus, string> = {
   rejected: 'bg-red-100 text-red-700',
 };
 
+/** Status label that knows staff takeaway orders are collected at the counter, not delivered. */
+export function statusLabelFor(status: OrderStatus, takeaway?: boolean): string {
+  if (takeaway && status === 'delivered') return 'Collected';
+  if (takeaway && status === 'ready') return 'Ready at counter';
+  return STATUS_LABEL[status];
+}
+
 export const ACTIVE_STATUSES: OrderStatus[] = ['placed', 'accepted', 'preparing', 'ready', 'assigned', 'picked_up', 'out_for_delivery'];
 export const isFinal = (s: OrderStatus) => s === 'delivered' || s === 'cancelled' || s === 'rejected';
 

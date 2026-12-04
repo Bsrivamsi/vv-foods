@@ -1,6 +1,6 @@
 import type {
   Address, CartLineInput, Category, Coupon, CustomerInfo, MenuItem, Order, OrderDetail, OrderItem, OrderStatus,
-  PaymentMethod, Profile, Quote, RazorpayStart, RestaurantSettings, RiderInfo, RiderLocation, RiderStatus,
+  PaymentMethod, Profile, Quote, RazorpayStart, RestaurantSettings, RiderEarningsReport, RiderInfo, RiderLocation, RiderStatus,
 } from '../types/db';
 
 export type Unsub = () => void;
@@ -45,7 +45,12 @@ export interface Api {
   register(input: RegisterInput): Promise<void>;
   /** Sign in with email or mobile number + password (customers, staff and riders). */
   signIn(identifier: string, password: string): Promise<void>;
+  /** Change password; the server signs out other sessions and returns a fresh token for this one. */
   changePassword(currentPassword: string, newPassword: string): Promise<void>;
+  /** Forgot password step 1 (email or mobile). Always resolves with the same generic message. */
+  requestPasswordReset(identifier: string): Promise<string>;
+  /** Forgot password step 2: 6-digit code + new password. */
+  resetPassword(identifier: string, code: string, newPassword: string): Promise<string>;
   signOut(): Promise<void>;
   getMyProfile(): Promise<Profile | null>;
   updateMyProfile(patch: { full_name?: string; phone?: string }): Promise<Profile>;
@@ -93,6 +98,10 @@ export interface Api {
   createRider(input: { full_name: string; phone: string; email: string; password: string }): Promise<void>;
   setUserActive(id: string, active: boolean): Promise<void>;
   listCustomers(): Promise<CustomerInfo[]>;
+  /** Give a rider/customer a temporary password (they must change it after signing in). */
+  adminSetTempPassword(userId: string, password: string): Promise<void>;
+  /** Per-rider deliveries & earnings for IST dates (YYYY-MM-DD, inclusive). */
+  riderEarnings(from: string, to: string): Promise<RiderEarningsReport>;
 
   // ---- rider ----
   getMyRiderStatus(): Promise<RiderStatus | null>;
@@ -102,4 +111,9 @@ export interface Api {
   completeDelivery(id: string, otp: string): Promise<void>;
   pushLocation(lat: number, lng: number, orderId: string | null): Promise<void>;
   subscribeMyDeliveries(riderId: string, cb: () => void): Unsub;
+  // staff food (takeaway, pay at the counter)
+  quoteStaffOrder(lines: CartLineInput[]): Promise<Quote>;
+  placeStaffOrder(lines: CartLineInput[], note: string | null): Promise<string>;
+  listMyStaffOrders(): Promise<Order[]>;
+  subscribeMyStaffOrders(userId: string, cb: () => void): Unsub;
 }

@@ -25,8 +25,7 @@ public class AuthService {
         String phone = Phones.normalize(r.phone);
         if (users.existsByEmailIgnoreCase(email)) throw ApiException.conflict("An account with this email already exists. Please sign in.");
         if (users.existsByPhone(phone)) throw ApiException.conflict("An account with this mobile number already exists. Please sign in.");
-        if (!r.password.matches(".*[A-Za-z].*") || !r.password.matches(".*\\d.*"))
-            throw ApiException.bad("Password must contain at least one letter and one number");
+        checkPasswordRules(r.password);
         User u = new User();
         u.fullName = r.fullName.trim();
         u.email = email;
@@ -62,11 +61,41 @@ public class AuthService {
         return users.save(u);
     }
 
+    /** Same rules as sign-up: 8–72 characters with at least one letter and one number. */
+    public static void checkPasswordRules(String pw) {
+        if (pw == null || pw.length() < 8) throw ApiException.bad("Password must be at least 8 characters");
+        if (pw.length() > 72) throw ApiException.bad("Password must be at most 72 characters");
+        if (!pw.matches(".*[A-Za-z].*") || !pw.matches(".*\\d.*"))
+            throw ApiException.bad("Password must contain at least one letter and one number");
+    }
+
+    /** Sets a new password and signs the user out everywhere else (older tokens stop working). */
     @Transactional
-    public void changePassword(User u, Dto.PasswordChange p) {
+    public User setPassword(User u, String newPassword, boolean mustChange) {
+        checkPasswordRules(newPassword);
+        u.passwordHash = enc.encode(newPassword);
+        u.tokenVersion = u.tokenVersion() + 1;
+        u.passwordChangedAt = java.time.Instant.now();
+        u.mustChangePassword = mustChange;
+        return users.save(u);
+    }
+
+    /** Returns a fresh token, because the change invalidates every token issued before it (including the current one). */
+    @Transactional
+    public Dto.AuthRes changePassword(User u, Dto.PasswordChange p) {
         if (!enc.matches(p.currentPassword, u.passwordHash)) throw ApiException.bad("Current password is incorrect");
-        u.passwordHash = enc.encode(p.newPassword);
-        users.save(u);
+        if (enc.matches(p.newPassword, u.passwordHash)) throw ApiException.bad("Choose a new password that is different from the current one");
+        setPassword(u, p.newPassword, false);
+        return new Dto.AuthRes(jwt.issue(u), u);
+    }
+
+    /** Admin fallback: give a rider or customer a temporary password; they must change it after signing in. */
+    @Transactional
+    public void adminTempPassword(User admin, String userId, String tempPassword) {
+        User u = users.findById(userId).orElseThrow(() -> ApiException.notFound("User not found"));
+        if (u.role == User.Role.admin) throw ApiException.bad("Admins reset their own password with “Forgot password?” on the sign-in page");
+        if (u.id.equals(admin.id)) throw ApiException.bad("Use Change password for your own account");
+        setPassword(u, tempPassword, true);
     }
 
     @Transactional

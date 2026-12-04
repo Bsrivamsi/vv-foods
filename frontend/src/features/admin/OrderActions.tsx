@@ -1,4 +1,4 @@
-import { Bike, Check, ChefHat, PackageCheck, X } from 'lucide-react';
+import { Bike, Check, ChefHat, HandPlatter, PackageCheck, X } from 'lucide-react';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { api } from '../../api';
@@ -29,7 +29,7 @@ export function AssignRiderModal({ order, onClose, onDone }: { order: Order; onC
     try { await api.adminAssignRider(order.id, r.profile.id); toast.success(`Assigned to ${r.profile.full_name}`); onDone(); onClose(); }
     catch (e) { toast.error(errMsg(e)); } finally { setBusy(null); }
   };
-  const riders = (data ?? []).filter((r) => r.profile.is_active).sort((a, b) => Number(!!b.status?.is_online) - Number(!!a.status?.is_online) || a.activeOrders - b.activeOrders);
+  const riders = (data ?? []).filter((r) => r.profile.is_active).sort((a, b) => Number(!!b.status?.is_online) - Number(!!a.status?.is_online) || a.active_orders - b.active_orders);
   return (
     <Modal open onClose={onClose} title={`Assign rider · #${order.order_no}`}>
       {loading ? <Spinner /> : error ? <p className="text-red-600">{error}</p> : !riders.length ? (
@@ -43,7 +43,7 @@ export function AssignRiderModal({ order, onClose, onDone }: { order: Order; onC
                 <span className={`h-2.5 w-2.5 rounded-full ${online ? 'bg-green-500' : 'bg-gray-300'}`} aria-label={online ? 'online' : 'offline'} />
                 <div className="flex-1">
                   <p className="font-semibold">{r.profile.full_name}</p>
-                  <p className="text-xs text-gray-500">{online ? 'Online' : 'Offline'} · {r.activeOrders} active · {r.deliveredToday} delivered today</p>
+                  <p className="text-xs text-gray-500">{online ? 'Online' : 'Offline'} · {r.active_orders} active · {r.delivered_today} delivered today</p>
                 </div>
                 {order.rider_id === r.profile.id && <Badge className="bg-cyan-100 text-cyan-800">Current</Badge>}
                 <Button size="sm" disabled={!online} loading={busy === r.profile.id} onClick={() => assign(r)}>Assign</Button>
@@ -67,7 +67,8 @@ export function OrderActions({ order, onChanged, compact }: { order: Order; onCh
   };
   const sz = compact ? 'sm' : 'md';
   const s = order.status;
-  const canAssign = ['accepted', 'preparing', 'ready', 'assigned'].includes(s);
+  const takeaway = order.order_type === 'takeaway';
+  const canAssign = !takeaway && ['accepted', 'preparing', 'ready', 'assigned'].includes(s);
   return (
     <div className="flex flex-wrap gap-2" onClick={(e) => e.stopPropagation()}>
       {s === 'placed' && <>
@@ -76,6 +77,7 @@ export function OrderActions({ order, onChanged, compact }: { order: Order; onCh
       </>}
       {s === 'accepted' && <Button size={sz} loading={busy === 'preparing'} onClick={() => run('preparing', 'Preparing')}><ChefHat className="h-4 w-4" /> Start preparing</Button>}
       {(s === 'accepted' || s === 'preparing') && <Button size={sz} variant={s === 'preparing' ? 'primary' : 'outline'} loading={busy === 'ready'} onClick={() => run('ready', 'Marked ready')}><PackageCheck className="h-4 w-4" /> Ready</Button>}
+      {takeaway && s === 'ready' && <Button size={sz} variant="success" loading={busy === 'delivered'} onClick={() => run('delivered', `Staff order #${order.order_no} handed over`)}><HandPlatter className="h-4 w-4" /> Handed over</Button>}
       {canAssign && <Button size={sz} variant={s === 'ready' ? 'secondary' : 'outline'} onClick={() => setAssign(true)}><Bike className="h-4 w-4" /> {order.rider_id ? 'Reassign' : 'Assign rider'}</Button>}
       {!compact && !['delivered', 'cancelled', 'rejected', 'placed'].includes(s) && (
         <Button size={sz} variant="ghost" className="text-red-600" onClick={() => setReject('cancelled')}>Cancel order</Button>

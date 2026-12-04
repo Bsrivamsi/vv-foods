@@ -9,6 +9,7 @@ import { PageLoader } from './components/ui';
 import { CustomerLayout } from './features/customer/CustomerLayout';
 import HomePage from './features/customer/HomePage';
 import LoginPage from './features/customer/LoginPage';
+import { MustChangePassword } from './components/MustChangePassword';
 import { ContactPage, PrivacyPage, RefundPage, TermsPage } from './features/legal/LegalPages';
 
 const CheckoutPage = lazy(() => import('./features/customer/CheckoutPage'));
@@ -16,6 +17,7 @@ const AddressesPage = lazy(() => import('./features/customer/AddressesPage'));
 const OrdersPage = lazy(() => import('./features/customer/OrdersPage'));
 const OrderTrackingPage = lazy(() => import('./features/customer/OrderTrackingPage'));
 const ProfilePage = lazy(() => import('./features/customer/ProfilePage'));
+const ForgotPasswordPage = lazy(() => import('./features/customer/ForgotPasswordPage'));
 const AdminApp = lazy(() => import('./features/admin/AdminApp'));
 const DeliveryApp = lazy(() => import('./features/delivery/DeliveryApp'));
 
@@ -31,6 +33,7 @@ export default function App() {
                   <Route index element={<HomePage />} />
                   <Route path="login" element={<LoginPage />} />
                   <Route path="register" element={<LoginPage initialMode="register" />} />
+                  <Route path="forgot-password" element={<ForgotPasswordPage />} />
                   <Route path="checkout" element={<RequireAuth><CheckoutPage /></RequireAuth>} />
                   <Route path="addresses" element={<RequireAuth><AddressesPage /></RequireAuth>} />
                   <Route path="orders" element={<RequireAuth><OrdersPage /></RequireAuth>} />
@@ -46,6 +49,7 @@ export default function App() {
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </Suspense>
+            <MustChangePassword />
             <Toaster position="top-center" toastOptions={{ duration: 3500, style: { borderRadius: '12px', fontSize: '14px', fontWeight: 500 } }} />
           </CartProvider>
         </CatalogProvider>

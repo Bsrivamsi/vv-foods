@@ -9,6 +9,7 @@ import { useAsync } from '../../lib/hooks';
 import { fmtDateTime, inr, isFinal } from '../../lib/format';
 import { Button, Card, EmptyState, ErrorState, PageLoader, StatusBadge } from '../../components/ui';
 import { reorderLines } from './reorder';
+import { deliveredInMinutes } from '../../lib/timing';
 
 export default function OrdersPage() {
   const { data, loading, error, reload } = useAsync(async () => {
@@ -36,9 +37,10 @@ export default function OrdersPage() {
               <Card key={o.id} className="p-4">
                 <Link to={`/orders/${o.id}`} className="flex items-start gap-3">
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2"><p className="font-bold">#{o.order_no}</p><StatusBadge status={o.status} /></div>
+                    <div className="flex items-center gap-2"><p className="font-bold">#{o.order_no}</p><StatusBadge status={o.status} takeaway={o.order_type === 'takeaway'} /></div>
                     <p className="mt-1 line-clamp-2 text-sm text-gray-600">{its.map((i) => `${i.name} × ${i.qty}`).join(', ')}</p>
-                    <p className="mt-1 text-xs text-gray-500">{fmtDateTime(o.created_at)} · {inr(o.grand_total)}</p>
+                    <p className="mt-1 text-xs text-gray-500">{fmtDateTime(o.created_at)} · {inr(o.grand_total)}
+                      {deliveredInMinutes(o) != null && <span className="ml-1 font-semibold text-green-700">· {o.order_type === 'takeaway' ? 'Collected' : 'Delivered'} in {deliveredInMinutes(o)} min</span>}</p>
                   </div>
                   <ChevronRight className="h-5 w-5 text-gray-400" />
                 </Link>

@@ -2,8 +2,8 @@
 // Auth: per-tab JWT in sessionStorage, sent as "Authorization: Bearer …".
 // Live updates: one Server-Sent Events stream (/api/events) shared by every subscriber.
 import type {
-  Address, Category, Coupon, CustomerInfo, MenuItem, Order, OrderDetail, OrderItem, OrderStatus, Profile, Quote,
-  RazorpayStart, RestaurantSettings, RiderInfo, RiderLocation, RiderStatus,
+  Address, CartLineInput, Category, Coupon, CustomerInfo, MenuItem, Order, OrderDetail, OrderItem, OrderStatus, Profile, Quote,
+  RazorpayStart, RestaurantSettings, RiderEarningsReport, RiderInfo, RiderLocation, RiderStatus,
 } from '../types/db';
 import type { Api, AuthUser, MenuItemInput, OrderInput, RegisterInput, RiderAction, Unsub } from './types';
 import { API_URL } from '../lib/env';
@@ -119,7 +119,14 @@ export class JavaApi implements Api {
     this.setSession(r.token, r.profile);
   }
   async changePassword(currentPassword: string, newPassword: string) {
-    await this.post('/me/password', { current_password: currentPassword, new_password: newPassword });
+    const r = await this.post<{ token: string; profile: Profile }>('/me/password', { current_password: currentPassword, new_password: newPassword });
+    if (r?.token) this.setSession(r.token, r.profile);
+  }
+  async requestPasswordReset(identifier: string) {
+    return (await this.req<{ message: string }>('POST', '/auth/forgot', { identifier }, { auth: false })).message;
+  }
+  async resetPassword(identifier: string, code: string, newPassword: string) {
+    return (await this.req<{ message: string }>('POST', '/auth/reset', { identifier, code, new_password: newPassword }, { auth: false })).message;
   }
   async signOut() { this.setSession(null, null); }
   async getMyProfile() {
@@ -212,6 +219,10 @@ export class JavaApi implements Api {
   async createRider(input: { full_name: string; phone: string; email: string; password: string }) { await this.post('/admin/riders', input); }
   async setUserActive(id: string, active: boolean) { await this.req('PATCH', `/admin/users/${id}/active`, { active }); }
   listCustomers() { return this.get<CustomerInfo[]>('/admin/customers'); }
+  async adminSetTempPassword(userId: string, password: string) { await this.post(`/admin/users/${userId}/temp-password`, { password }); }
+  riderEarnings(from: string, to: string) {
+    return this.get<RiderEarningsReport>(`/admin/reports/rider-earnings?${new URLSearchParams({ from, to })}`);
+  }
 
   // ------------------------------------------------------------------ rider
   getMyRiderStatus() { return this.get<RiderStatus | null>('/rider/status'); }
@@ -222,6 +233,14 @@ export class JavaApi implements Api {
   async pushLocation(lat: number, lng: number, orderId: string | null) { await this.post('/rider/location', { lat, lng, order_id: orderId }); }
   subscribeMyDeliveries(riderId: string, cb: () => void): Unsub {
     return this.on('order', (d) => { if (!d || d.rider_id === riderId || !d.rider_id) cb(); });
+  }
+  quoteStaffOrder(lines: CartLineInput[]) { return this.post<Quote>('/rider/staff-orders/quote', { lines }); }
+  async placeStaffOrder(lines: CartLineInput[], note: string | null) {
+    return (await this.post<{ id: string }>('/rider/staff-orders', { lines, note })).id;
+  }
+  listMyStaffOrders() { return this.get<Order[]>('/rider/staff-orders'); }
+  subscribeMyStaffOrders(userId: string, cb: () => void): Unsub {
+    return this.on('order', (d) => { if (!d || d.customer_id === userId) cb(); });
   }
 }
 

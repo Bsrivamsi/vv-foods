@@ -19,6 +19,9 @@ public interface OrderRepo extends JpaRepository<Order, String> {
     List<Order> findByRiderIdAndStatusInOrderByCreatedAtDesc(String riderId, Collection<String> statuses, Pageable p);
     List<Order> findByStatusIn(Collection<String> statuses);
     List<Order> findByStatusAndPaymentMethodAndCreatedAtBefore(String status, String method, Instant before);
+    List<Order> findByCustomerIdAndOrderTypeAndStatusIn(String customerId, String orderType, Collection<String> statuses);
+    List<Order> findByCustomerIdAndOrderTypeOrderByCreatedAtDesc(String customerId, String orderType, Pageable p);
+    List<Order> findByStatusAndDeliveredAtGreaterThanEqualAndDeliveredAtLessThan(String status, Instant from, Instant to);
     Optional<Order> findByRazorpayOrderId(String rzpId);
     long countByCustomerIdAndStatusIn(String customerId, Collection<String> statuses);
 

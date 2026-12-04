@@ -19,6 +19,13 @@ public class User {
     public boolean isActive = true;
     public Instant createdAt = Instant.now();
     @JsonIgnore @Column(nullable = false) public String passwordHash;
+    /** Bumped on every password change/reset; tokens carrying an older version are rejected. Nullable for old rows (= 0). */
+    @JsonIgnore public Integer tokenVersion = 0;
+    @JsonIgnore public Instant passwordChangedAt;
+    /** Set when an admin gives the user a temporary password; the app asks them to choose a new one. Nullable for old rows. */
+    public Boolean mustChangePassword = false;
+
+    public int tokenVersion() { return tokenVersion == null ? 0 : tokenVersion; }
 
     public enum Role { customer, admin, delivery }
 }

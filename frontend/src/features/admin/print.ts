@@ -22,7 +22,7 @@ export function printKOT(o: Order, items: OrderItem[]) {
     <p class="c">${fmtDateTime(o.placed_at ?? o.created_at)}</p><hr/>
     <table>${items.map((i) => `<tr><td class="big">${i.qty} ×</td><td class="big">${esc(i.name)}${i.variant_name ? ` (${esc(i.variant_name)})` : ''} ${i.is_veg ? '[V]' : '[NV]'}</td></tr>`).join('')}</table>
     <hr/>${o.note ? `<p><b>NOTE:</b> ${esc(o.note)}</p><hr/>` : ''}
-    <p>Delivery · ${o.payment_method === 'cod' ? 'COD' : 'PAID ONLINE'}</p>`, `KOT ${o.order_no}`);
+    <p>${o.order_type === 'takeaway' ? `STAFF TAKEAWAY · ${esc(o.contact_name)} · PAY AT COUNTER` : `Delivery · ${o.payment_method === 'cod' ? 'COD' : 'PAID ONLINE'}`}</p>`, `KOT ${o.order_no}`);
 }
 
 /** Customer bill / tax invoice (simplified). */
@@ -41,6 +41,6 @@ export function printBill(o: Order, items: OrderItem[], s: RestaurantSettings | 
       ${row(`GST (CGST ${(Number(s?.gst_percent ?? 5) / 2).toFixed(1)}% + SGST ${(Number(s?.gst_percent ?? 5) / 2).toFixed(1)}%)`, inr(o.tax))}
       <tr><td class="big">TOTAL</td><td class="r big">${inr(o.grand_total)}</td></tr>
     </table><hr/>
-    <p class="c">${o.payment_method === 'cod' ? 'Cash on delivery' : 'Paid online'} · ${o.payment_status.toUpperCase()}</p>
+    <p class="c">${o.order_type === 'takeaway' ? 'Staff takeaway · pay at counter' : o.payment_method === 'cod' ? 'Cash on delivery' : 'Paid online'} · ${o.payment_status.toUpperCase()}</p>
     <p class="c">Thank you for ordering from VV Foods!</p>`, `Bill ${o.order_no}`);
 }

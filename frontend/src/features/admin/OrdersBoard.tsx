@@ -16,7 +16,7 @@ const COLUMNS: { key: string; title: string; statuses: OrderStatus[]; tone: stri
   { key: 'new', title: 'New', statuses: ['placed'], tone: 'border-amber-400' },
   { key: 'accepted', title: 'Accepted', statuses: ['accepted'], tone: 'border-sky-400' },
   { key: 'preparing', title: 'Preparing', statuses: ['preparing'], tone: 'border-indigo-400' },
-  { key: 'ready', title: 'Ready / Assigned', statuses: ['ready', 'assigned'], tone: 'border-teal-400' },
+  { key: 'ready', title: 'Ready / Assigned', statuses: ['ready', 'assigned'], tone: 'border-teal-400' }, // staff takeaway waits here until handed over
   { key: 'out', title: 'On the way', statuses: ['picked_up', 'out_for_delivery'], tone: 'border-purple-400' },
 ];
 
@@ -41,8 +41,11 @@ export default function OrdersBoard() {
         if (fresh.length) {
           if (alerts) playChime();
           fresh.forEach((o) => {
-            toast.success(`New order #${o.order_no} · ${inr(o.grand_total)}`, { duration: 6000, icon: '🔔' });
-            if (alerts) void showNotification(`New order #${o.order_no}`, `${o.contact_name} · ${inr(o.grand_total)} · ${o.payment_method === 'cod' ? 'COD' : 'Paid'}`);
+            const staff = o.order_type === 'takeaway';
+            toast.success(staff ? `STAFF TAKEAWAY #${o.order_no} – ${o.contact_name} · ${inr(o.grand_total)}` : `New order #${o.order_no} · ${inr(o.grand_total)}`, { duration: 6000, icon: staff ? '🥡' : '🔔' });
+            if (alerts) void showNotification(staff ? `Staff takeaway #${o.order_no}` : `New order #${o.order_no}`, staff
+              ? `${o.contact_name} · ${inr(o.grand_total)} · pay at counter`
+              : `${o.contact_name} · ${inr(o.grand_total)} · ${o.payment_method === 'cod' ? 'COD' : 'Paid'}`);
           });
         }
       }
@@ -94,14 +97,16 @@ export default function OrdersBoard() {
                 {list.map((o) => {
                   const its = items.filter((i) => i.order_id === o.id);
                   const age = (Date.now() - new Date(o.placed_at ?? o.created_at).getTime()) / 60000;
+                  const staff = o.order_type === 'takeaway';
                   return (
                     <article key={o.id} onClick={() => setSelected(o.id)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setSelected(o.id); }}
-                      className={clsx('cursor-pointer rounded-2xl border bg-white p-3 shadow-sm transition hover:shadow-md', o.status === 'placed' && 'animate-[pulse_2s_ease-in-out_3] border-amber-300 ring-2 ring-amber-200')}>
+                      className={clsx('cursor-pointer rounded-2xl border bg-white p-3 shadow-sm transition hover:shadow-md', staff && 'border-l-4 border-l-fuchsia-500', o.status === 'placed' && 'animate-[pulse_2s_ease-in-out_3] border-amber-300 ring-2 ring-amber-200')}>
+                      {staff && <p className="mb-1.5 rounded-lg bg-fuchsia-100 px-2 py-1 text-[11px] font-extrabold uppercase tracking-wide text-fuchsia-800">Staff takeaway – {o.contact_name}</p>}
                       <div className="flex items-center justify-between">
                         <p className="font-extrabold">#{o.order_no}</p>
                         <span className={clsx('flex items-center gap-1 text-xs', age > 30 && o.status !== 'out_for_delivery' ? 'font-bold text-red-600' : 'text-gray-500')}><Clock className="h-3 w-3" /> {timeAgo(o.placed_at ?? o.created_at)}</span>
                       </div>
-                      <p className="mt-0.5 text-xs text-gray-500">{o.contact_name} · {o.distance_km ?? '?'} km</p>
+                      <p className="mt-0.5 text-xs text-gray-500">{staff ? 'Collect at counter · no delivery' : `${o.contact_name} · ${o.distance_km ?? '?'} km`}</p>
                       <ul className="mt-2 space-y-0.5 text-sm">
                         {its.slice(0, 5).map((i) => <li key={i.id}><b>{i.qty}×</b> {i.name}{i.variant_name && <span className="text-gray-500"> ({i.variant_name})</span>}</li>)}
                         {its.length > 5 && <li className="text-xs text-gray-500">+{its.length - 5} more</li>}
@@ -109,8 +114,8 @@ export default function OrdersBoard() {
                       {o.note && <p className="mt-1 line-clamp-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-900">📝 {o.note}</p>}
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         <span className="text-sm font-bold">{inr(o.grand_total)}</span>
-                        <Badge className={o.payment_method === 'cod' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}>{o.payment_method === 'cod' ? 'COD' : 'PAID'}</Badge>
-                        {c.key !== 'new' && <StatusBadge status={o.status} />}
+                        <Badge className={staff ? 'bg-fuchsia-100 text-fuchsia-800' : o.payment_method === 'cod' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}>{staff ? 'PAY AT COUNTER' : o.payment_method === 'cod' ? 'COD' : 'PAID'}</Badge>
+                        {c.key !== 'new' && <StatusBadge status={o.status} takeaway={staff} />}
                       </div>
                       {o.rider_name && <p className="mt-1.5 flex items-center gap-1 text-xs text-gray-600"><Bike className="h-3 w-3" /> {o.rider_name}{!o.rider_accepted_at && ' (awaiting)'}</p>}
                       <div className="mt-3"><OrderActions order={o} onChanged={load} compact /></div>
@@ -133,7 +138,7 @@ export default function OrdersBoard() {
                 {done.map((o) => (
                   <tr key={o.id} className="cursor-pointer border-t hover:bg-gray-50" onClick={() => setSelected(o.id)}>
                     <td className="p-3 font-semibold">#{o.order_no}</td><td className="p-3">{o.contact_name}</td><td className="p-3">{inr(o.grand_total)}</td>
-                    <td className="p-3"><StatusBadge status={o.status} /></td><td className="p-3">{o.rider_name ?? '—'}</td>
+                    <td className="p-3"><StatusBadge status={o.status} takeaway={o.order_type === 'takeaway'} /></td><td className="p-3">{o.order_type === 'takeaway' ? <Badge className="bg-fuchsia-100 text-fuchsia-800">Staff takeaway</Badge> : o.rider_name ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>

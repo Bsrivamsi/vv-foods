@@ -15,7 +15,7 @@ import java.util.List;
 
 /**
  * Reads "Authorization: Bearer <jwt>" (or ?access_token= for the SSE stream, since EventSource cannot set headers),
- * loads the user and checks it is still active. Role changes / deactivation take effect immediately.
+ * loads the user and checks it is still active and the token was issued after the last password change. Role changes / deactivation take effect immediately.
  */
 @Component
 public class JwtFilter extends OncePerRequestFilter {
@@ -31,9 +31,10 @@ public class JwtFilter extends OncePerRequestFilter {
         if (h != null && h.startsWith("Bearer ")) token = h.substring(7);
         else if (req.getRequestURI().endsWith("/api/events")) token = req.getParameter("access_token");
         if (token != null) {
-            String uid = jwt.verify(token);
-            if (uid != null) {
-                users.findById(uid).filter(u -> u.isActive).ifPresent(u -> {
+            JwtService.Verified v = jwt.verifyFull(token);
+            if (v != null) {
+                // tokens issued before a password change/reset carry an older version and are rejected
+                users.findById(v.userId()).filter(u -> u.isActive && u.tokenVersion() == v.tokenVersion()).ifPresent(u -> {
                     var auth = new UsernamePasswordAuthenticationToken(u.id, null, List.of(new SimpleGrantedAuthority("ROLE_" + u.role.name())));
                     SecurityContextHolder.getContext().setAuthentication(auth);
                 });

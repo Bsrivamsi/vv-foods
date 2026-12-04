@@ -2,7 +2,7 @@ import clsx from 'clsx';
 import { Loader2, X } from 'lucide-react';
 import { forwardRef, useEffect, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import type { OrderStatus } from '../types/db';
-import { STATUS_COLOR, STATUS_LABEL } from '../lib/format';
+import { STATUS_COLOR, statusLabelFor } from '../lib/format';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'outline';
 const variants: Record<Variant, string> = {
@@ -106,8 +106,8 @@ export function Badge({ children, className }: { children: ReactNode; className?
   return <span className={clsx('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold', className)}>{children}</span>;
 }
 
-export function StatusBadge({ status }: { status: OrderStatus }) {
-  return <Badge className={STATUS_COLOR[status]}>{STATUS_LABEL[status]}</Badge>;
+export function StatusBadge({ status, takeaway }: { status: OrderStatus; takeaway?: boolean }) {
+  return <Badge className={STATUS_COLOR[status]}>{statusLabelFor(status, takeaway)}</Badge>;
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {

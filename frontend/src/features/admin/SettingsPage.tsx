@@ -17,6 +17,7 @@ const schema = z.object({
   delivery_fee: z.coerce.number().min(0), free_delivery_above: z.coerce.number().min(0), min_order: z.coerce.number().min(0),
   delivery_radius_km: z.coerce.number().positive().max(50), gst_percent: z.coerce.number().min(0).max(28),
   packaging_fee: z.coerce.number().min(0), rider_fee_per_delivery: z.coerce.number().min(0),
+  prep_time_minutes: z.coerce.number().int('Whole minutes').min(1, 'At least 1 minute').max(180), avg_speed_kmph: z.coerce.number().min(5, 'At least 5 km/h').max(80),
   restaurant_name: z.string().trim().min(2), phone: z.string().trim().max(30), email: z.string().trim().max(100),
   address: z.string().trim().max(300), fssai_no: z.string().trim().max(30), gstin: z.string().trim().max(20),
 });
@@ -36,7 +37,7 @@ export default function SettingsPage() {
     setF({
       open_time: s.open_time.slice(0, 5), close_time: s.close_time.slice(0, 5), delivery_fee: String(s.delivery_fee), free_delivery_above: String(s.free_delivery_above),
       min_order: String(s.min_order), delivery_radius_km: String(s.delivery_radius_km), gst_percent: String(s.gst_percent), packaging_fee: String(s.packaging_fee),
-      rider_fee_per_delivery: String(s.rider_fee_per_delivery), restaurant_name: s.restaurant_name, phone: s.phone ?? '', email: s.email ?? '', address: s.address ?? '',
+      rider_fee_per_delivery: String(s.rider_fee_per_delivery), prep_time_minutes: String(s.prep_time_minutes ?? 20), avg_speed_kmph: String(s.avg_speed_kmph ?? 20), restaurant_name: s.restaurant_name, phone: s.phone ?? '', email: s.email ?? '', address: s.address ?? '',
       fssai_no: s.fssai_no ?? '', gstin: s.gstin ?? '',
     });
     setPos({ lat: s.lat, lng: s.lng });
@@ -83,6 +84,8 @@ export default function SettingsPage() {
         <Input label="Packaging fee (₹ per order)" type="number" value={f.packaging_fee} onChange={set('packaging_fee')} error={errors.packaging_fee} />
         <Input label="GST %" type="number" step="0.5" value={f.gst_percent} onChange={set('gst_percent')} error={errors.gst_percent} hint="Restaurants: usually 5% (no ITC)" />
         <Input label="Rider payout per delivery (₹)" type="number" value={f.rider_fee_per_delivery} onChange={set('rider_fee_per_delivery')} error={errors.rider_fee_per_delivery} />
+        <Input label="Food preparation time (minutes)" type="number" value={f.prep_time_minutes} onChange={set('prep_time_minutes')} error={errors.prep_time_minutes} hint="Customers see a “Food ready in mm:ss” countdown from when you accept. Slower dishes (menu prep time) extend it." />
+        <Input label="Average rider speed (km/h)" type="number" value={f.avg_speed_kmph} onChange={set('avg_speed_kmph')} error={errors.avg_speed_kmph} hint="Used for the delivery countdown: 5 min + distance at this speed." />
       </Card>
 
       <Card className="space-y-3 p-5">

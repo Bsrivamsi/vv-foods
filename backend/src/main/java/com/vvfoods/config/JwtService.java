@@ -25,16 +25,25 @@ public class JwtService {
 
     public String issue(User u) {
         Instant now = Instant.now();
-        return Jwts.builder().subject(u.id).claim("role", u.role.name())
+        return Jwts.builder().subject(u.id).claim("role", u.role.name()).claim("tv", u.tokenVersion())
                 .issuedAt(Date.from(now)).expiration(Date.from(now.plus(ttlHours, ChronoUnit.HOURS)))
                 .signWith(key).compact();
     }
 
+    /** A verified token: the user id and the password/token version it was issued for (0 for tokens issued before versions existed). */
+    public record Verified(String userId, int tokenVersion) {}
+
     /** Returns the user id, or null if the token is invalid/expired. */
     public String verify(String token) {
+        Verified v = verifyFull(token);
+        return v == null ? null : v.userId();
+    }
+
+    public Verified verifyFull(String token) {
         try {
             Claims c = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
-            return c.getSubject();
+            Number tv = c.get("tv", Number.class);
+            return new Verified(c.getSubject(), tv == null ? 0 : tv.intValue());
         } catch (Exception e) {
             return null;
         }

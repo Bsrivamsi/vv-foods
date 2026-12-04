@@ -10,6 +10,8 @@ import { useAsync, useInterval } from '../../lib/hooks';
 import { errMsg, fmtDateTime, fmtTime, inr, isFinal, telHref } from '../../lib/format';
 import { TrackingMap } from '../../components/maps';
 import { StatusTimeline } from '../../components/StatusTimeline';
+import { OrderTimers } from '../../components/OrderTimers';
+import { prepMinutesFor, rideMinutesFor } from '../../lib/timing';
 import { Button, Card, ErrorState, PageLoader, StatusBadge, Textarea, VegDot } from '../../components/ui';
 import { BillBreakdown } from './BillBreakdown';
 import { payForOrder } from './payment';
@@ -55,7 +57,16 @@ export default function OrderTrackingPage() {
     if (skipped) toast(`${skipped} item(s) are unavailable and were skipped`);
     cart.open();
   };
-  const eta = o.placed_at && !isFinal(o.status) ? new Date(new Date(o.placed_at).getTime() + 40 * 60e3).toISOString() : null;
+  // Expected time: kitchen estimate from acceptance (or placement) + ride estimate, from server timestamps.
+  const eta = (() => {
+    if (isFinal(o.status) || o.status === 'payment_pending') return null;
+    const ride = o.order_type === 'takeaway' ? 0 : rideMinutesFor(o, settings);
+    if (o.picked_up_at || o.out_for_delivery_at) return new Date(new Date((o.picked_up_at ?? o.out_for_delivery_at)!).getTime() + ride * 60e3).toISOString();
+    if (o.ready_at) return null;
+    const start = o.accepted_at ?? o.placed_at;
+    if (!start) return null;
+    return new Date(new Date(start).getTime() + (prepMinutesFor(o, settings) + ride + (o.accepted_at ? 0 : 5)) * 60e3).toISOString();
+  })();
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6">
@@ -81,6 +92,7 @@ export default function OrderTrackingPage() {
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_360px]">
         <div className="space-y-5">
+          <OrderTimers order={o} settings={settings} />
           {data.otp && !isFinal(o.status) && o.status !== 'payment_pending' && (
             <Card className="flex items-center justify-between gap-4 bg-gradient-to-r from-brand-800 to-brand-700 p-5 text-white">
               <div>

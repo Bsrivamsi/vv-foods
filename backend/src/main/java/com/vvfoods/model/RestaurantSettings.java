@@ -19,9 +19,16 @@ public class RestaurantSettings {
     public double gstPercent = 5;
     public double packagingFee = 20;
     public double riderFeePerDelivery = 40;
+    /** Typical kitchen time for an order (minutes). Nullable for old rows; see prepMinutes(). */
+    public Integer prepTimeMinutes = 20;
+    /** Average rider speed used for delivery ETAs (km/h). Nullable for old rows; see speedKmph(). */
+    public Double avgSpeedKmph = 20.0;
     public String phone;
     public String email;
     @Column(length = 300) public String address;
     public String fssaiNo;
     public String gstin;
+
+    public int prepMinutes() { return prepTimeMinutes == null || prepTimeMinutes <= 0 ? 20 : prepTimeMinutes; }
+    public double speedKmph() { return avgSpeedKmph == null || avgSpeedKmph <= 0 ? 20.0 : avgSpeedKmph; }
 }

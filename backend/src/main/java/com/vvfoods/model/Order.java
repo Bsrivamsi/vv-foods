@@ -26,6 +26,13 @@ public class Order {
     public double deliveryFee;
     public double tax;
     public double grandTotal;
+    /** delivery (default; null on rows created before this column existed) | takeaway (staff food, collected at the counter). */
+    @Column(length = 10) public String orderType = "delivery";
+    /** Role of the account that placed the order: customer | delivery | admin (null on old rows). */
+    @Column(length = 20) public String placedByRole;
+    /** Estimated kitchen time and ride time in minutes, fixed when the order is placed (null on old rows). */
+    public Integer prepEtaMinutes;
+    public Integer deliveryEtaMinutes;
     @Column(length = 10) public String paymentMethod; // cod | online
     @Column(length = 20) public String paymentStatus = "pending";
     public String razorpayOrderId;
@@ -45,4 +52,6 @@ public class Order {
     /** Delivery OTP: never serialised with the order; exposed only to the customer and admins via OrderDetail. */
     @JsonIgnore @Column(length = 4) public String otp;
     @JsonIgnore public int otpAttempts;
+
+    public boolean isTakeaway() { return "takeaway".equals(orderType); }
 }
