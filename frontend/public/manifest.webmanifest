@@ -1,0 +1,23 @@
+{
+  "name": "VV Foods",
+  "short_name": "VV Foods",
+  "description": "Order authentic Indian food from VV Foods, Hyderabad.",
+  "start_url": "./#/",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#faf8f5",
+  "theme_color": "#f15a29",
+  "lang": "en-IN",
+  "categories": ["food", "shopping"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "My orders", "url": "./#/orders" },
+    { "name": "Delivery partner", "url": "./#/delivery" },
+    { "name": "Admin", "url": "./#/admin" }
+  ]
+}

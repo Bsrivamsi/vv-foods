@@ -1,0 +1,45 @@
+# Production-style local run: PostgreSQL + VV Foods (app + API) on http://localhost:8080
+#   cp .env.example .env   # edit secrets
+#   docker compose up -d --build
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vvfoods
+      POSTGRES_USER: vvfoods
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-vvfoods}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vvfoods"]
+      interval: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/vvfoods
+      DB_USER: vvfoods
+      DB_PASSWORD: ${DB_PASSWORD:-vvfoods}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (32+ random characters)}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-owner@vvfoods.in}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@123}
+      DEMO_RIDER: ${DEMO_RIDER:-true}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+    volumes:
+      - uploads:/app/uploads
+
+volumes:
+  pgdata:
+  uploads:
