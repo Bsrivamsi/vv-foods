@@ -58,7 +58,11 @@ export default function AdminApp() {
         <header className="no-print sticky top-0 z-30 border-b bg-white lg:hidden">
           <div className="flex items-center justify-between px-4 py-3">
             <Link to="/admin" className="font-display text-xl font-extrabold text-ink">VV Admin</Link>
-            <span className={clsx('rounded-full px-2 py-0.5 text-xs font-bold', openNow ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700')}>{openNow ? 'Open' : 'Closed'}</span>
+            <div className="flex items-center gap-2">
+              <span className={clsx('rounded-full px-2 py-0.5 text-xs font-bold', openNow ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700')}>{openNow ? 'Open' : 'Closed'}</span>
+              <Link to="/" aria-label="View store" className="rounded-full p-2 text-gray-600 hover:bg-gray-100"><ExternalLink className="h-4 w-4" /></Link>
+              <button onClick={async () => { await signOut(); nav('/'); }} className="flex items-center gap-1 rounded-full bg-gray-100 px-3 py-1.5 text-xs font-bold text-gray-800 hover:bg-gray-200"><LogOut className="h-4 w-4" /> Sign out</button>
+            </div>
           </div>
           <nav className="scrollbar-none flex gap-1 overflow-x-auto px-3 pb-2">
             {NAV.map(({ to, label, end }) => (

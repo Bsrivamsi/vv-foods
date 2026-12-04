@@ -12,12 +12,12 @@ import { OrderActions } from './OrderActions';
 import { OrderDetailModal } from './OrderDetailModal';
 import { PageHeader } from './PageHeader';
 
-const COLUMNS: { key: string; title: string; statuses: OrderStatus[]; tone: string }[] = [
-  { key: 'new', title: 'New', statuses: ['placed'], tone: 'border-amber-400' },
-  { key: 'accepted', title: 'Accepted', statuses: ['accepted'], tone: 'border-sky-400' },
-  { key: 'preparing', title: 'Preparing', statuses: ['preparing'], tone: 'border-indigo-400' },
-  { key: 'ready', title: 'Ready / Assigned', statuses: ['ready', 'assigned'], tone: 'border-teal-400' }, // staff takeaway waits here until handed over
-  { key: 'out', title: 'On the way', statuses: ['picked_up', 'out_for_delivery'], tone: 'border-purple-400' },
+const COLUMNS: { key: string; short: string; title: string; statuses: OrderStatus[]; tone: string }[] = [
+  { key: 'new', short: 'New', title: 'New', statuses: ['placed'], tone: 'border-amber-400' },
+  { key: 'accepted', short: 'Accepted', title: 'Accepted', statuses: ['accepted'], tone: 'border-sky-400' },
+  { key: 'preparing', short: 'Cooking', title: 'Preparing', statuses: ['preparing'], tone: 'border-indigo-400' },
+  { key: 'ready', short: 'Ready', title: 'Ready / Assigned', statuses: ['ready', 'assigned'], tone: 'border-teal-400' }, // staff takeaway waits here until handed over
+  { key: 'out', short: 'On way', title: 'On the way', statuses: ['picked_up', 'out_for_delivery'], tone: 'border-purple-400' },
 ];
 
 export default function OrdersBoard() {
@@ -27,6 +27,7 @@ export default function OrdersBoard() {
   const [selected, setSelected] = useState<string | null>(null);
   const [alerts, setAlerts] = useState(() => localStorage.getItem('vv-admin-alerts') === '1');
   const [showDone, setShowDone] = useState(false);
+  const [activeCol, setActiveCol] = useState<string | null>(null); // mobile: one stage at a time
   const seen = useRef<Set<string> | null>(null);
 
   const load = useCallback(async () => {
@@ -74,6 +75,13 @@ export default function OrdersBoard() {
   const done = useMemo(() => (orders ?? []).filter((o) => ['delivered', 'cancelled', 'rejected'].includes(o.status) && istDay(o.created_at) === today), [orders, today]);
   const pending = (orders ?? []).filter((o) => o.status === 'payment_pending').length;
 
+  const colCount = (key: string) => {
+    const c = COLUMNS.find((x) => x.key === key)!;
+    return (orders ?? []).filter((o) => c.statuses.includes(o.status)).length;
+  };
+  // Until the admin picks a tab, show the earliest stage that has orders (new orders first)
+  const shownCol = activeCol ?? (COLUMNS.find((c) => colCount(c.key) > 0)?.key ?? 'new');
+
   if (!orders && !error) return <PageLoader label="Loading orders…" />;
   if (error && !orders) return <ErrorState message={error} onRetry={load} />;
 
@@ -84,11 +92,28 @@ export default function OrdersBoard() {
           ? <Button variant="outline" size="sm" onClick={() => { setAlerts(false); localStorage.setItem('vv-admin-alerts', '0'); }}><Bell className="h-4 w-4 text-green-600" /> Alerts on</Button>
           : <Button variant="secondary" size="sm" onClick={enableAlerts}><BellOff className="h-4 w-4" /> Enable sound & alerts</Button>} />
 
-      <div className="scrollbar-none -mx-4 flex gap-4 overflow-x-auto px-4 pb-4 lg:mx-0 lg:grid lg:grid-cols-5 lg:overflow-visible lg:px-0">
+      {/* Mobile: stage tabs with counts; one stage shown full width */}
+      <div className="no-print sticky top-[104px] z-20 -mx-4 mb-3 bg-gray-50/95 px-4 py-2 backdrop-blur lg:hidden">
+        <div className="grid grid-cols-5 gap-1">
+          {COLUMNS.map((c) => {
+            const n = colCount(c.key);
+            const on = c.key === shownCol;
+            return (
+              <button key={c.key} onClick={() => setActiveCol(c.key)} aria-pressed={on}
+                className={clsx('flex flex-col items-center rounded-xl px-1 py-1.5 text-[11px] font-bold leading-tight', on ? 'bg-brand-500 text-white shadow' : 'bg-white text-gray-700 shadow-sm')}>
+                <span className={clsx('mb-0.5 min-w-[1.5rem] rounded-full px-1.5 text-sm font-extrabold', on ? 'bg-white/25' : c.key === 'new' && n > 0 ? 'bg-amber-400 text-white' : 'bg-gray-100')}>{n}</span>
+                <span className="truncate">{c.short}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="pb-4 lg:grid lg:grid-cols-5 lg:gap-4">
         {COLUMNS.map((c) => {
           const list = (orders ?? []).filter((o) => c.statuses.includes(o.status)).sort((a, b) => a.created_at.localeCompare(b.created_at));
           return (
-            <section key={c.key} className="w-[290px] shrink-0 lg:w-auto" aria-label={c.title}>
+            <section key={c.key} className={clsx('min-w-0', c.key === shownCol ? 'block' : 'hidden', 'lg:block')} aria-label={c.title}>
               <h2 className={clsx('mb-3 flex items-center justify-between border-b-4 pb-1 text-sm font-extrabold uppercase tracking-wide text-gray-700', c.tone)}>
                 {c.title} <span className="rounded-full bg-gray-200 px-2 text-xs">{list.length}</span>
               </h2>
@@ -131,7 +156,19 @@ export default function OrdersBoard() {
       <div className="mt-4">
         <button onClick={() => setShowDone((s) => !s)} className="text-sm font-semibold text-brand-700">{showDone ? 'Hide' : 'Show'} completed today ({done.length})</button>
         {showDone && (
-          <div className="mt-3 overflow-x-auto rounded-2xl bg-white shadow-sm">
+          <>
+          <ul className="mt-3 space-y-2 lg:hidden">
+            {done.map((o) => (
+              <li key={o.id} onClick={() => setSelected(o.id)} className="cursor-pointer rounded-2xl bg-white p-3 shadow-sm">
+                <div className="flex items-center justify-between"><span className="font-extrabold">#{o.order_no}</span><span className="text-sm font-bold">{inr(o.grand_total)}</span></div>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-gray-600">
+                  <span>{o.contact_name}</span><StatusBadge status={o.status} takeaway={o.order_type === 'takeaway'} />
+                  {o.order_type === 'takeaway' ? <Badge className="bg-fuchsia-100 text-fuchsia-800">Staff takeaway</Badge> : o.rider_name && <span className="flex items-center gap-1"><Bike className="h-3 w-3" /> {o.rider_name}</span>}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 hidden overflow-x-auto rounded-2xl bg-white shadow-sm lg:block">
             <table className="w-full text-left text-sm">
               <thead className="bg-gray-50 text-xs uppercase text-gray-500"><tr><th className="p-3">Order</th><th className="p-3">Customer</th><th className="p-3">Total</th><th className="p-3">Status</th><th className="p-3">Rider</th></tr></thead>
               <tbody>
@@ -144,6 +181,7 @@ export default function OrdersBoard() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
       {selected && <OrderDetailModal orderId={selected} onClose={() => setSelected(null)} onChanged={load} />}
